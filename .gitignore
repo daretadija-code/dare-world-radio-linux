@@ -1,0 +1,44 @@
+# Build artifacts
+build/
+dist/
+out/
+target/
+bin/
+obj/
+*.o
+*.so
+*.a
+
+# Packaging outputs
+*.AppImage
+*.deb
+*.rpm
+*.flatpak
+*.snap
+*.tar.gz
+*.tar.xz
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Node / Electron / Tauri
+node_modules/
+.cache/
+
+# IDE & Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS & Environment
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
