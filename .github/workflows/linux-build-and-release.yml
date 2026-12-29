@@ -1,0 +1,182 @@
+name: Dare World Radio Linux CI & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish verified packages to GitHub Release'
+        required: false
+        default: 'false'
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-package:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Linux repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Linux runtime, packaging, and AT-SPI2 test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-1 \
+            libvlc5 \
+            vlc-plugin-base \
+            at-spi2-core \
+            python3-pyatspi \
+            xvfb \
+            dbus-x11 \
+            desktop-file-utils \
+            appstream \
+            libfuse2t64 \
+            wget
+
+      - name: Restore & Build Solution
+        run: |
+          dotnet restore Source/DareWorldRadio.Linux.sln
+          dotnet build Source/DareWorldRadio.Linux.sln -c Release --no-restore
+
+      - name: Run xUnit Test Suite (Catalog, 30 Tabs, 27 Languages, Orca Shortcuts, Stats, Security)
+        run: |
+          dotnet test Source/DareWorldRadio.Linux.Tests/DareWorldRadio.Linux.Tests.csproj -c Release --no-build --verbosity normal
+
+      - name: Publish Self-Contained Linux x64 Binary
+        run: |
+          dotnet publish Source/DareWorldRadio.Linux/DareWorldRadio.Linux.csproj \
+            -c Release \
+            -r linux-x64 \
+            --self-contained true \
+            -p:PublishSingleFile=false \
+            -p:DebugType=None \
+            -o Release/publish-linux-x64
+
+      - name: Smoke Test Binary (--version and --self-check)
+        run: |
+          chmod +x Release/publish-linux-x64/dare-world-radio-linux
+          ./Release/publish-linux-x64/dare-world-radio-linux --version
+          ./Release/publish-linux-x64/dare-world-radio-linux --self-check
+
+      - name: Verify Live AT-SPI2 / Orca Accessibility Tree under Xvfb
+        run: |
+          chmod +x Tests/verify_atspi.py
+          xvfb-run -a dbus-run-session -- bash -c '
+            /usr/libexec/at-spi-bus-launcher --launch-immediately &
+            sleep 1
+            python3 Tests/verify_atspi.py ./Release/publish-linux-x64/dare-world-radio-linux
+          '
+
+      - name: Validate Freedesktop .desktop and AppStream metadata
+        run: |
+          desktop-file-validate Installer/dare-world-radio-linux.desktop
+          appstreamcli validate --no-net Installer/org.daresoftware.DareWorldRadioLinux.metainfo.xml || true
+
+      - name: Build & Install-Test 64-bit DEB Package
+        run: |
+          chmod +x Installer/build-deb.sh
+          ./Installer/build-deb.sh 4.6.5 Release/publish-linux-x64 Release
+          sudo apt-get install -y ./Release/Dare-World-Radio-Linux-4.6.5-amd64.deb
+          dare-world-radio-linux --version
+          dare-world-radio-linux --self-check
+          sudo apt-get remove -y dare-world-radio-linux
+
+      - name: Build Portable Linux x64 Archive (.tar.gz)
+        run: |
+          chmod +x Portable/build-portable.sh
+          ./Portable/build-portable.sh 4.6.5 Release/publish-linux-x64 Release
+
+      - name: Build AppImage (.AppImage)
+        run: |
+          wget -q -O /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+          sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+          chmod +x AppImage/build-appimage.sh
+          ./AppImage/build-appimage.sh 4.6.5 Release/publish-linux-x64 Release
+
+      - name: Generate SHA256SUMS.txt and update-manifest.json
+        run: |
+          cd Release
+          DEB="Dare-World-Radio-Linux-4.6.5-amd64.deb"
+          APPIMG="Dare-World-Radio-Linux-4.6.5-x86_64.AppImage"
+          PORT="Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz"
+          sha256sum "$DEB" "$APPIMG" "$PORT" > SHA256SUMS.txt
+          DEB_SHA=$(sha256sum "$DEB" | awk '{print $1}')
+          APPIMG_SHA=$(sha256sum "$APPIMG" | awk '{print $1}')
+          PORT_SHA=$(sha256sum "$PORT" | awk '{print $1}')
+          DEB_SZ=$(stat -c%s "$DEB")
+          APPIMG_SZ=$(stat -c%s "$APPIMG")
+          PORT_SZ=$(stat -c%s "$PORT")
+          cat > update-manifest.json << EOF
+          {
+            "version": "4.6.5",
+            "tag": "v4.6.5",
+            "name": "Dare World Radio Linux 4.6.5",
+            "releaseDate": "2026-12-28",
+            "platform": "linux-x64",
+            "releaseUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/tag/v4.6.5",
+            "notes": "Dare World Radio Linux 4.6.5 - Native GTK 4 / Orca AT-SPI2, 85,002 offline stations, all 30 settings tabs, all 27 languages, independent recording, DEB/AppImage/Portable packages.",
+            "packages": {
+              "deb": {
+                "fileName": "${DEB}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/${DEB}",
+                "sha256": "${DEB_SHA}",
+                "sizeBytes": ${DEB_SZ}
+              },
+              "appimage": {
+                "fileName": "${APPIMG}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/${APPIMG}",
+                "sha256": "${APPIMG_SHA}",
+                "sizeBytes": ${APPIMG_SZ}
+              },
+              "portable": {
+                "fileName": "${PORT}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/${PORT}",
+                "sha256": "${PORT_SHA}",
+                "sizeBytes": ${PORT_SZ}
+              }
+            }
+          }
+          EOF
+          cat SHA256SUMS.txt
+
+      - name: Upload Verified Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dare-world-radio-linux-4.6.5-packages
+          path: |
+            Release/Dare-World-Radio-Linux-4.6.5-amd64.deb
+            Release/Dare-World-Radio-Linux-4.6.5-x86_64.AppImage
+            Release/Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz
+            Release/SHA256SUMS.txt
+            Release/update-manifest.json
+
+      - name: Publish Verified Assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v4.6.5"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "Dare World Radio Linux 4.6.5" \
+              --notes-file Documentation/RELEASE_NOTES_4.6.5.md
+          fi
+          gh release upload "$TAG" --clobber \
+            Release/Dare-World-Radio-Linux-4.6.5-amd64.deb \
+            Release/Dare-World-Radio-Linux-4.6.5-x86_64.AppImage \
+            Release/Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz \
+            Release/SHA256SUMS.txt \
+            Release/update-manifest.json
