@@ -32,7 +32,7 @@ public sealed class DareWorldRadioLinuxTests
     [Fact]
     public void IdentityAndVersion_Match466Requirements()
     {
-        Assert.Equal("4.6.6", LicenseContentProvider.AppVersion);
+        Assert.Equal("4.6.7", LicenseContentProvider.AppVersion);
         Assert.Equal("2026-12-29", LicenseContentProvider.ReleaseDateIso);
         var enLicense = LicenseContentProvider.GetLicenseText("en");
         Assert.Contains("Darko Tadić", enLicense);
@@ -161,7 +161,7 @@ public sealed class DareWorldRadioLinuxTests
 
             var vh = new VersionHistoryService(log);
             Assert.NotNull(vh.LatestRelease);
-            Assert.Equal("4.6.6", vh.LatestRelease!.Version);
+            Assert.Equal("4.6.7", vh.LatestRelease!.Version);
             Assert.Contains("windows", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
             Assert.Contains("android", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
             Assert.Contains("linux", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
@@ -169,10 +169,10 @@ public sealed class DareWorldRadioLinuxTests
 
             var linuxListEn = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
             Assert.True(linuxListEn.Count >= 2);
-            Assert.Equal("4.6.6", linuxListEn[0].Version);
+            Assert.Equal("4.6.7", linuxListEn[0].Version);
 
             var allCopy = vh.FormatAllVersionsForCopy(loc, VersionPlatformFilter.All);
-            Assert.Contains("4.6.6", allCopy);
+            Assert.Contains("4.6.7", allCopy);
             Assert.Contains("4.6.5", allCopy);
 
             loc.SetLanguage("sr-Latn");
@@ -280,49 +280,49 @@ public sealed class DareWorldRadioLinuxTests
     public void Updater_TargetsOfficialLinuxRepo_AndExposesAllThreePlatformReleaseUrls()
     {
         Assert.True(UpdateService.IsTrustedOfficialDownloadUrl(
-            "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.6/Dare-World-Radio-Linux-4.6.6-amd64.deb"));
+            "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.7/Dare-World-Radio-Linux-4.6.7-amd64.deb"));
         Assert.False(UpdateService.IsTrustedOfficialDownloadUrl(
             "http://example.com/fake.deb"));
         Assert.False(UpdateService.IsTrustedOfficialDownloadUrl(
-            "https://github.com/daretadija-code/dare-world-radio/releases/download/v4.6.6/Dare.World.Radio.4.6.6.Setup.exe"));
+            "https://github.com/daretadija-code/dare-world-radio/releases/download/v4.6.7/Dare.World.Radio.4.6.7.Setup.exe"));
 
         Assert.Equal("https://github.com/daretadija-code/dare-world-radio/releases/latest", UpdateService.OfficialWindowsLatestReleasePageUrl);
         Assert.Equal("https://github.com/daretadija-code/dare-world-radio-android/releases/latest", UpdateService.OfficialAndroidLatestReleasePageUrl);
         Assert.Equal("https://github.com/daretadija-code/dare-world-radio-linux/releases/latest", UpdateService.OfficialLatestReleasePageUrl);
 
-        Assert.True(UpdateService.IsNewerVersion("4.6.7", "4.6.6"));
-        Assert.False(UpdateService.IsNewerVersion("4.6.6", "4.6.6"));
-        Assert.False(UpdateService.IsNewerVersion("4.6.5", "4.6.6"));
+        Assert.True(UpdateService.IsNewerVersion("4.6.8", "4.6.7"));
+        Assert.False(UpdateService.IsNewerVersion("4.6.7", "4.6.7"));
+        Assert.False(UpdateService.IsNewerVersion("4.6.5", "4.6.7"));
     }
 
     [Fact]
     public void DownloadStats_TracksLinuxWindowsAndroidSeparately_AndExcludesAuxiliaryFiles()
     {
-        Assert.Equal(ReleaseAssetKind.LinuxDeb, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.6-amd64.deb", "Linux"));
-        Assert.Equal(ReleaseAssetKind.LinuxAppImage, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.6-x86_64.AppImage", "Linux"));
-        Assert.Equal(ReleaseAssetKind.LinuxPortableTarGz, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.6-Portable-linux-x64.tar.gz", "Linux"));
-        Assert.Equal(ReleaseAssetKind.SetupExe, GitHubDownloadStatsService.ClassifyAsset("Dare.World.Radio.4.6.6.Setup.exe", "Windows"));
-        Assert.Equal(ReleaseAssetKind.AndroidApk, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-4.6.6-Android.apk", "Android"));
+        Assert.Equal(ReleaseAssetKind.LinuxDeb, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.7-amd64.deb", "Linux"));
+        Assert.Equal(ReleaseAssetKind.LinuxAppImage, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.7-x86_64.AppImage", "Linux"));
+        Assert.Equal(ReleaseAssetKind.LinuxPortableTarGz, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.7-Portable-linux-x64.tar.gz", "Linux"));
+        Assert.Equal(ReleaseAssetKind.SetupExe, GitHubDownloadStatsService.ClassifyAsset("Dare.World.Radio.4.6.7.Setup.exe", "Windows"));
+        Assert.Equal(ReleaseAssetKind.AndroidApk, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-4.6.7-Android.apk", "Android"));
         Assert.Equal(ReleaseAssetKind.Auxiliary, GitHubDownloadStatsService.ClassifyAsset("SHA256SUMS.txt", "Linux"));
         Assert.Equal(ReleaseAssetKind.Auxiliary, GitHubDownloadStatsService.ClassifyAsset("update-manifest.json", "Linux"));
 
         var snap = GitHubDownloadStatsService.BuildSnapshot(
             linuxReleases:
             [
-                new ReleaseDownloadInfo { Version = "4.6.6", Platform = "Linux", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), LinuxDebDownloads = 12, LinuxAppImageDownloads = 5, LinuxPortableDownloads = 3, TotalPackageDownloads = 20 },
+                new ReleaseDownloadInfo { Version = "4.6.7", Platform = "Linux", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), LinuxDebDownloads = 12, LinuxAppImageDownloads = 5, LinuxPortableDownloads = 3, TotalPackageDownloads = 20 },
                 new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Linux", PublishedAtUtc = new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc), LinuxDebDownloads = 4, TotalPackageDownloads = 4 }
             ],
-            windowsReleases: [new ReleaseDownloadInfo { Version = "4.6.6", Platform = "Windows", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), SetupDownloads = 100, PortableDownloads = 40, TotalPackageDownloads = 140 }],
-            androidReleases: [new ReleaseDownloadInfo { Version = "4.6.6", Platform = "Android", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), ApkDownloads = 80, TotalPackageDownloads = 80 }]);
+            windowsReleases: [new ReleaseDownloadInfo { Version = "4.6.7", Platform = "Windows", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), SetupDownloads = 100, PortableDownloads = 40, TotalPackageDownloads = 140 }],
+            androidReleases: [new ReleaseDownloadInfo { Version = "4.6.7", Platform = "Android", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), ApkDownloads = 80, TotalPackageDownloads = 80 }]);
 
         Assert.Equal(24, snap.TotalLinuxDownloads);
         Assert.Equal(20, snap.LinuxUpdateReleasesDownloads);
-        Assert.Equal("4.6.6", snap.LatestLinuxVersion);
+        Assert.Equal("4.6.7", snap.LatestLinuxVersion);
         Assert.Equal(140, snap.TotalWindowsDownloads);
         Assert.Equal(80, snap.TotalAndroidDownloads);
         Assert.Equal(244, snap.TotalCombinedDownloads);
 
-        var row466 = Assert.Single(snap.VersionComparisons, r => r.Version == "4.6.6");
+        var row466 = Assert.Single(snap.VersionComparisons, r => r.Version == "4.6.7");
         Assert.Equal(140, row466.WindowsDownloads);
         Assert.Equal(80, row466.AndroidDownloads);
         Assert.Equal(20, row466.LinuxDownloads);
@@ -343,5 +343,88 @@ public sealed class DareWorldRadioLinuxTests
         Assert.Contains("#000000", css);
         Assert.Contains("outline: 3px solid", css);
         Assert.Contains("font-size: 18px", css);
+    }
+
+    [Fact]
+    public void CopyStreamUrl_467_ResolvesExactUrls_HasContextMenuAndShortcut_AndIsLocalizedInAll27Languages()
+    {
+        var root = FindRepoRoot();
+
+        // 1. Exact stream URL resolution with fallbacks and validation
+        var stResolved = new RadioStation
+        {
+            StationUuid = "st-1",
+            Name = "Radio Beograd 1",
+            Url = "http://primary.example.rs/rb1.pls",
+            UrlResolved = "  https://stream.rts.rs/rb1.mp3  "
+        };
+        Assert.Equal("https://stream.rts.rs/rb1.mp3", StationShareService.TryResolveCopyableStreamUrl(stResolved));
+
+        var stPrimary = new RadioStation
+        {
+            StationUuid = "st-2",
+            Name = "Naxi Radio",
+            Url = "https://naxi128.streaming.rs:9152/;"
+        };
+        Assert.Equal("https://naxi128.streaming.rs:9152/;", StationShareService.TryResolveCopyableStreamUrl(stPrimary));
+
+        var stBackup = new RadioStation
+        {
+            StationUuid = "st-3",
+            Name = "Backup FM",
+            Url = "",
+            UrlResolved = "",
+            BackupUrl1 = "https://backup1.example.com/live.aac"
+        };
+        Assert.Equal("https://backup1.example.com/live.aac", StationShareService.TryResolveCopyableStreamUrl(stBackup));
+
+        var stInvalid = new RadioStation { StationUuid = "st-bad", Name = "Bad", Url = "ftp://bad.example.com" };
+        Assert.Null(StationShareService.TryResolveCopyableStreamUrl(stInvalid));
+
+        var stRecording = new RadioStation { StationUuid = "recording-1", Name = "Rec", Url = "https://example.com/r.mp3" };
+        Assert.Null(StationShareService.TryResolveCopyableStreamUrl(stRecording));
+
+        // 2. Shortcut Ctrl+Shift+C resolves cleanly and does not conflict with Orca
+        var defaults = AppSettings.CreateDefaultShortcuts();
+        Assert.Equal("Ctrl+Shift+C", defaults[ShortcutActionNames.CopyStreamUrl]);
+        var svc = new ShortcutService();
+        svc.LoadFromMap(defaults);
+        Assert.Equal(ShortcutActionNames.CopyStreamUrl, svc.FindAction(ShortcutModifiers.Control | ShortcutModifiers.Shift, "C"));
+
+        // 3. MainWindow wires accessible GTK 4 station context menu (Menu / Shift+F10 / right-click) & app.copy-stream-url
+        var mainWinCs = File.ReadAllText(Path.Combine(root, "Source", "DareWorldRadio.Linux", "UI", "MainWindow.cs"));
+        Assert.Contains("AttachStationContextMenu", mainWinCs);
+        Assert.Contains("app.copy-stream-url", mainWinCs);
+        Assert.Contains("F10", mainWinCs);
+        Assert.Contains("\"Menu\"", mainWinCs);
+
+        // 4. All 27 locales have unified Copy URL labels & messages
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_467_copy_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new AppPaths(tmpDir);
+            var log = new LogService(paths);
+            var loc = new LocalizationService(paths, log, Path.Combine(root, "Localization"));
+
+            foreach (var lang in LocalizationService.SupportedLanguages)
+            {
+                loc.SetLanguage(lang.Code);
+                Assert.False(string.IsNullOrWhiteSpace(loc["Btn_CopyUrl"]));
+                Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlCopied"]));
+                Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlCopiedGeneric"]));
+                Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlUnavailable"]));
+                Assert.Contains("4.6.7", loc["App_Version"]);
+            }
+
+            loc.SetLanguage("sr-Latn");
+            Assert.Equal("Kopiraj URL adresu", loc["Btn_CopyUrl"]);
+
+            loc.SetLanguage("sr-Cyrl");
+            Assert.Equal("Копирај URL адресу", loc["Btn_CopyUrl"]);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
     }
 }

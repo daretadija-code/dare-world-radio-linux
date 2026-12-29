@@ -31,6 +31,7 @@ public sealed class MainWindow
     private readonly Gtk.Label _sectionSubtitleLabel;
     private readonly Gtk.Box _facetBar;
     private readonly Gtk.ListBox _stationList;
+    private Gtk.PopoverMenu? _stationContextMenu;
     private readonly Gtk.Label _nowPlayingStationLabel;
     private readonly Gtk.Label _nowPlayingTrackLabel;
     private readonly Gtk.Label _qualityAndTimeLabel;
@@ -195,6 +196,7 @@ public sealed class MainWindow
                 _ = PlayStationAsync(_selectedStation);
             }
         };
+        AttachStationContextMenu();
         center.Append(GtkBuilders.WrapInScroll(_stationList));
 
         body.Append(center);
@@ -332,6 +334,12 @@ public sealed class MainWindow
         AddAction("nav-countries", () => _ = NavigateToSectionAsync("Countries"));
         AddAction("nav-favorites", () => _ = NavigateToSectionAsync("Favorites"));
         AddAction("nav-recordings", () => _ = NavigateToSectionAsync("Recordings"));
+        AddAction("copy-stream-url", CopySelectedUrl);
+        AddAction("station-play", () => _ = PlaySelectedStationAsync());
+        AddAction("station-favorite", () => _ = ToggleFavoriteSelectedAsync());
+        AddAction("station-record", () => _ = ToggleRecordingAsync());
+        AddAction("station-share", ShareSelectedStation);
+        AddAction("station-website", OpenSelectedWebsite);
         AddAction("submit-station", () => AppDialogs.ShowSubmitStationDialog(_window, _services, _selectedStation));
         AddAction("refresh-db", () => _ = RefreshCatalogAsync());
 
@@ -384,6 +392,7 @@ public sealed class MainWindow
         stations.Append(loc["Nav_AllStations"], "app.nav-all");
         stations.Append(loc["Nav_Countries"], "app.nav-countries");
         stations.Append(loc["Nav_Favorites"], "app.nav-favorites");
+        stations.Append(loc["Btn_CopyUrl"], "app.copy-stream-url");
         stations.Append(loc["Sub_Btn_AddRadioStation"], "app.submit-station");
         stations.Append(loc["Shortcut_RefreshDatabase"], "app.refresh-db");
         root.AppendSubmenu(loc["Menu_Stations"], stations);
@@ -1036,11 +1045,114 @@ public sealed class MainWindow
 
     private void CopySelectedUrl()
     {
+        SyncSelectedStationFromList();
         var st = _selectedStation ?? _services.Player.CurrentStation;
-        if (st is null) return;
-        var url = StationShareService.GetEffectiveUrl(st);
-        GtkBuilders.CopyToClipboard(_window, url);
-        _services.Accessibility.Announce($"Copied stream URL for {st.Name}");
+        var url = StationShareService.TryResolveCopyableStreamUrl(st);
+        if (st is null || string.IsNullOrWhiteSpace(url))
+        {
+            var err = _services.Localization["Msg_StreamUrlUnavailable"];
+            _liveStatusLabel.SetText(err);
+            _services.Accessibility.Announce(err, assertive: true);
+            return;
+        }
+
+        if (!GtkBuilders.CopyToClipboard(_window, url))
+        {
+            var err = _services.Localization["Msg_CopyUrlFailed"];
+            _liveStatusLabel.SetText(err);
+            _services.Accessibility.Announce(err, assertive: true);
+            return;
+        }
+
+        var msg = string.IsNullOrWhiteSpace(st.Name)
+            ? _services.Localization["Msg_StreamUrlCopiedGeneric"]
+            : _services.Localization.Format("Msg_StreamUrlCopied", st.Name);
+        _liveStatusLabel.SetText(msg);
+        _services.Accessibility.Announce(msg, assertive: true);
+    }
+
+    private void SyncSelectedStationFromList()
+    {
+        var row = _stationList.GetSelectedRow();
+        if (row is not null)
+        {
+            var idx = row.GetIndex();
+            if (idx >= 0 && idx < _displayedStations.Count)
+                _selectedStation = _displayedStations[idx];
+        }
+        else if (_selectedStation is null && _displayedStations.Count > 0)
+        {
+            _selectedStation = _displayedStations[0];
+        }
+    }
+
+    private Gio.Menu BuildStationContextMenuModel()
+    {
+        var loc = _services.Localization;
+        var menu = Gio.Menu.New();
+        menu.Append(loc["Btn_Play"], "app.station-play");
+        menu.Append(loc["Ctx_QuickAddFavorite"], "app.station-favorite");
+        menu.Append(loc["Ctx_RecordStation"], "app.station-record");
+        menu.Append(loc["Btn_CopyUrl"], "app.copy-stream-url");
+        menu.Append(loc["Btn_ShareStation"], "app.station-share");
+        menu.Append(loc["Ctx_OpenWebsite"], "app.station-website");
+        return menu;
+    }
+
+    private void AttachStationContextMenu()
+    {
+        RebuildStationContextMenu();
+
+        var rightClick = Gtk.GestureClick.New();
+        rightClick.SetButton(3);
+        rightClick.OnPressed += (_, args) =>
+        {
+            var row = _stationList.GetRowAtY((int)args.Y);
+            if (row is not null)
+            {
+                _stationList.SelectRow(row);
+                var idx = row.GetIndex();
+                if (idx >= 0 && idx < _displayedStations.Count)
+                {
+                    _selectedStation = _displayedStations[idx];
+                    UpdateFavoriteButtonLabel();
+                }
+            }
+            ShowStationContextMenu();
+        };
+        _stationList.AddController(rightClick);
+
+        var listKeyCtrl = Gtk.EventControllerKey.New();
+        listKeyCtrl.OnKeyPressed += (_, args) =>
+        {
+            var keyName = Gdk.Functions.KeyvalName(args.Keyval) ?? string.Empty;
+            var isMenuKey = keyName.Equals("Menu", StringComparison.OrdinalIgnoreCase);
+            var isShiftF10 = args.State.HasFlag(Gdk.ModifierType.ShiftMask) &&
+                             keyName.Equals("F10", StringComparison.OrdinalIgnoreCase);
+            if (!isMenuKey && !isShiftF10) return false;
+
+            SyncSelectedStationFromList();
+            ShowStationContextMenu();
+            return true;
+        };
+        _stationList.AddController(listKeyCtrl);
+    }
+
+    private void RebuildStationContextMenu()
+    {
+        try { _stationContextMenu?.Unparent(); } catch { }
+        _stationContextMenu = Gtk.PopoverMenu.NewFromModel(BuildStationContextMenuModel());
+        _stationContextMenu.SetParent(_stationList);
+        _stationContextMenu.SetHasArrow(true);
+        GtkAccessibility.SetAccessibleName(_stationContextMenu, _services.Localization["Menu_Stations"]);
+    }
+
+    private void ShowStationContextMenu()
+    {
+        SyncSelectedStationFromList();
+        if (_selectedStation is null && _services.Player.CurrentStation is null) return;
+        RebuildStationContextMenu();
+        _stationContextMenu?.Popup();
     }
 
     private void ShareSelectedStation()
@@ -1238,6 +1350,7 @@ public sealed class MainWindow
 
     private void PerformExit()
     {
+        try { _stationContextMenu?.Unparent(); } catch { }
         ReleaseSleepInhibitor();
         _services.Settings.Save(_services.Settings.Current);
         if (_services.Settings.Current.AutoClearHistoryOnExit)

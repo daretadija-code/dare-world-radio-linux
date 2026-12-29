@@ -189,14 +189,18 @@ public static class GtkBuilders
         return sc;
     }
 
-    public static void CopyToClipboard(Gtk.Widget widget, string text)
+    public static bool CopyToClipboard(Gtk.Widget widget, string text)
     {
         try
         {
             var clipboard = widget.GetClipboard();
             clipboard.SetText(text ?? string.Empty);
+            return true;
         }
-        catch { }
+        catch
+        {
+            return false;
+        }
     }
 
     public static void RunOnMainThread(Action action)

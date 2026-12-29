@@ -17,7 +17,35 @@ public static class StationShareService
     public const string DeepLinkHost = "station";
 
     public static string GetEffectiveUrl(RadioStation station) =>
+        TryResolveCopyableStreamUrl(station) ??
         (!string.IsNullOrWhiteSpace(station.UrlResolved) ? station.UrlResolved : station.Url).Trim();
+
+    public static bool IsValidStreamUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        var trimmed = url.Trim();
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+               (uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static string? TryResolveCopyableStreamUrl(RadioStation? station)
+    {
+        if (station is null ||
+            station.StationUuid.StartsWith("recording-", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string?[] candidates = [station.UrlResolved, station.Url, station.BackupUrl1, station.BackupUrl2];
+        foreach (var candidate in candidates)
+        {
+            if (IsValidStreamUrl(candidate))
+                return candidate!.Trim();
+        }
+
+        return null;
+    }
 
     public static string BuildDeepLink(RadioStation station)
     {

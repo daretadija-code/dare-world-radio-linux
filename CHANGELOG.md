@@ -1,5 +1,14 @@
 # Changelog — Dare World Radio Linux
 
+## [4.6.7] - 2026-12-29
+
+### Added & Improved
+- **Restored & Unified Copy Stream URL (Windows, Linux & Android)**:
+  - Added a native GTK 4 accessible station context menu (`Menu` key, `Shift+F10`, and right-click) with **Kopiraj URL adresu / Copy Stream URL**, Play, Favorite, Record, Share, and Open Website.
+  - Added `Copy Stream URL` (`app.copy-stream-url`) to the top `Stations` menu bar alongside the toolbar button and `Ctrl+Shift+C` shortcut.
+  - Upgraded `CopySelectedUrl` with full stream URL validation (`UrlResolved` -> `Url` -> `BackupUrl1` -> `BackupUrl2`), clipboard status verification, visible status bar feedback, and localized Orca / AT-SPI2 announcements across all 27 languages.
+- **Version History**: Unified `version-history.json` updated to `4.6.7` across Linux, Windows, and Android.
+
 ## [4.6.6] - 2026-12-29
 
 ### Added & Synchronized (Windows, Android & Linux Full 3-Platform Parity)

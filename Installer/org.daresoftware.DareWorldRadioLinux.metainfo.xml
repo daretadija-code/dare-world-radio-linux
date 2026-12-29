@@ -15,6 +15,11 @@
   <url type="homepage">https://github.com/daretadija-code/dare-world-radio-linux</url>
   <url type="bugtracker">https://github.com/daretadija-code/dare-world-radio-linux/issues</url>
   <releases>
+    <release version="4.6.7" date="2026-12-29">
+      <description>
+        <p>Restored and unified Copy Stream URL (Kopiraj URL adresu) across Windows, Linux, and Android with native GTK 4 station context menu (Menu key, Shift+F10, right-click), Ctrl+Shift+C shortcut, URL validation, and localized Orca / AT-SPI2 announcements in all 27 languages.</p>
+      </description>
+    </release>
     <release version="4.6.6" date="2026-12-29">
       <description>
         <p>Full three-platform synchronization (Windows, Android, and Linux): unified Download &amp; Update Statistics (Tab 14 of 30), unified complete What's New release history (Tab 13 of 30), and Updates with manual package downloads and installation instructions for all three platforms (Tab 8 of 30), with native Orca / AT-SPI2 accessibility.</p>
