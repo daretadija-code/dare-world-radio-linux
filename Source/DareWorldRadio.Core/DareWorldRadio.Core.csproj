@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DareWorldRadio.Core</AssemblyName>
+    <RootNamespace>DareWorldRadio</RootNamespace>
+    <Product>Dare World Radio Linux</Product>
+    <AssemblyTitle>Dare World Radio Linux Core</AssemblyTitle>
+    <Description>Core radio catalog, playback, recording, settings, localization, accessibility, and update services for Dare World Radio Linux 4.6.5.</Description>
+    <Authors>Darko Tadić</Authors>
+    <Company>Dare Software</Company>
+    <Copyright>Copyright © 2026 Darko Tadić – Dare (GPL-3.0-only)</Copyright>
+    <Version>4.6.5</Version>
+    <PackageVersion>4.6.5</PackageVersion>
+    <AssemblyVersion>4.6.5.0</AssemblyVersion>
+    <FileVersion>4.6.5.0</FileVersion>
+    <InformationalVersion>4.6.5</InformationalVersion>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="LibVLCSharp" Version="3.9.1" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Installer\Licenses\License_*.txt" LogicalName="DareWorldRadio.Licenses.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\Database\version-history.json" LogicalName="DareWorldRadio.Catalog.version-history.json" />
+  </ItemGroup>
+
+</Project>

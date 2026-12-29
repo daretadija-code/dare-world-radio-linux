@@ -1,44 +1,27 @@
-# Build artifacts
-build/
-dist/
-out/
-target/
-bin/
-obj/
-*.o
-*.so
-*.a
+# .NET build artifacts
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+TestResults/
 
-# Packaging outputs
-*.AppImage
-*.deb
-*.rpm
-*.flatpak
-*.snap
-*.tar.gz
-*.tar.xz
+# Staging & generated release binaries (published as GitHub Release assets)
+Release/publish-linux-x64/
+Release/deb-staging/
+Release/DareWorldRadioLinux.AppDir/
+Release/Dare-World-Radio-Linux-*-Portable-linux-x64/
+Release/*.deb
+Release/*.AppImage
+Release/*.tar.gz
 
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-*.egg-info/
+# Decompressed runtime SQLite DB (catalog.db.gz is tracked instead)
+Database/dare_world_radio.db
+Database/*.db-shm
+Database/*.db-wal
 
-# Node / Electron / Tauri
-node_modules/
-.cache/
-
-# IDE & Editors
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# OS & Environment
+# OS / Editor
 .DS_Store
 Thumbs.db
-*.log
-.env
-.env.local
+.vscode/
+.idea/

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Dare World Radio Linux
+GenericName=Internet Radio Player
+GenericName[sr]=Internet radio plejer
+Comment=Accessible worldwide internet radio player for Linux (85,002 stations, 27 languages, 30 settings tabs, Orca/AT-SPI2)
+Comment[sr]=Pristupačan svetski internet radio plejer za Linux (85.002 stanice, 27 jezika, 30 kartica podešavanja, Orca/AT-SPI2)
+Exec=dare-world-radio-linux %u
+Icon=dare-world-radio-linux
+Terminal=false
+Categories=AudioVideo;Audio;Player;Network;
+Keywords=radio;internet radio;streaming;music;balkan;accessible;orca;
+MimeType=x-scheme-handler/dareworldradio;
+StartupNotify=true
+StartupWMClass=org.daresoftware.DareWorldRadioLinux

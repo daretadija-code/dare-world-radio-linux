@@ -1,0 +1,323 @@
+// Dare World Radio Linux — Original software by Darko Tadić – Dare
+// Copyright (C) 2026 Darko Tadić – Dare
+// SPDX-License-Identifier: GPL-3.0-only
+// Do not remove this copyright notice. See LICENSE, COPYRIGHT, and NOTICE.
+
+using System.Globalization;
+using System.Text;
+using DareWorldRadio.Linux.UI;
+using DareWorldRadio.Models;
+using DareWorldRadio.Services;
+using Xunit;
+
+namespace DareWorldRadio.Linux.Tests;
+
+public sealed class DareWorldRadioLinuxTests
+{
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 10 && dir is not null; i++)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "Localization")) &&
+                Directory.Exists(Path.Combine(dir.FullName, "Database")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Could not locate Linux repository root.");
+    }
+
+    [Fact]
+    public void IdentityAndVersion_Match465Requirements()
+    {
+        Assert.Equal("4.6.5", LicenseContentProvider.AppVersion);
+        var enLicense = LicenseContentProvider.GetLicenseText("en");
+        Assert.Contains("Darko Tadić", enLicense);
+        Assert.Contains("GPL-3.0-only", enLicense);
+    }
+
+    [Fact]
+    public void All30SettingsTabs_ExistInExactOrder_AndAreLocalizedInAll27Languages()
+    {
+        Assert.Equal(30, SettingsTabRegistry.ExpectedTabCount);
+        Assert.Equal(30, SettingsTabRegistry.AllTabs.Count);
+
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.Equal(i + 1, SettingsTabRegistry.AllTabs[i].Index);
+            Assert.False(string.IsNullOrWhiteSpace(SettingsTabRegistry.AllTabs[i].Id));
+        }
+
+        Assert.Equal(30, SettingsTabRegistry.AllTabs.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        var root = FindRepoRoot();
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_tabs_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new AppPaths(tmpDir);
+            var log = new LogService(paths);
+            var loc = new LocalizationService(paths, log, Path.Combine(root, "Localization"));
+
+            Assert.Equal("en", loc.CurrentLanguageCode);
+
+            foreach (var lang in LocalizationService.SupportedLanguages)
+            {
+                loc.SetLanguage(lang.Code);
+                foreach (var tab in SettingsTabRegistry.AllTabs)
+                {
+                    var title = SettingsTabRegistry.GetLocalizedTitle(tab, loc);
+                    Assert.False(string.IsNullOrWhiteSpace(title), $"Empty title for tab {tab.Id} in {lang.Code}");
+                    Assert.NotEqual(tab.LocalizationKey, title);
+                }
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
+    }
+
+    [Fact]
+    public void Localization_SupportsAll27Languages_AndDetectsLinuxLocales()
+    {
+        var root = FindRepoRoot();
+        Assert.Equal(27, LocalizationService.SupportedLanguages.Count);
+
+        var locDir = Path.Combine(root, "Localization");
+        foreach (var lang in LocalizationService.SupportedLanguages)
+        {
+            var file = Path.Combine(locDir, $"{lang.Code}.json");
+            Assert.True(File.Exists(file), $"Missing localization file: {file}");
+        }
+
+        Assert.True(LocalizationService.IsRightToLeftLanguage("ar"));
+        Assert.False(LocalizationService.IsRightToLeftLanguage("en"));
+        Assert.Equal("sr-Cyrl", LocalizationService.DetectSystemLanguageCode(CultureInfo.GetCultureInfo("sr-Cyrl-RS")));
+        Assert.Equal("sr-Latn", LocalizationService.DetectSystemLanguageCode(CultureInfo.GetCultureInfo("sr-Latn-RS")));
+        Assert.Equal("de", LocalizationService.DetectSystemLanguageCode(CultureInfo.GetCultureInfo("de-DE")));
+        Assert.Equal("en", LocalizationService.DetectSystemLanguageCode(CultureInfo.GetCultureInfo("en-US")));
+    }
+
+    [Fact]
+    public async Task OfflineCatalog_DecompressesGzip_AndContainsWorldwideAndBalkanSerbiaStations()
+    {
+        var root = FindRepoRoot();
+        var gzPath = Path.Combine(root, "Database", "catalog.db.gz");
+        Assert.True(File.Exists(gzPath), "Bundled catalog.db.gz must exist");
+
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_cat_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new AppPaths(tmpDir, gzPath);
+            var log = new LogService(paths);
+            var db = new DatabaseService(paths, log);
+            await db.InitializeAsync();
+
+            var stats = await db.GetStatsAsync();
+            Assert.True(stats.TotalStations >= 80_000, $"Expected 80,000+ stations, got {stats.TotalStations}");
+            Assert.True(stats.TotalCountries >= 200, $"Expected 200+ countries, got {stats.TotalCountries}");
+
+            // Verify Balkan / Serbia stations exist offline without Radio Browser API
+            var serbia = await db.QueryStationsAsync(new StationQuery
+            {
+                CountryCode = "RS",
+                OnlyWorking = false,
+                PageSize = 50
+            });
+            Assert.True(serbia.TotalCount >= 100, $"Expected 100+ Serbian stations, got {serbia.TotalCount}");
+
+            // Verify favorites and history work cleanly on the offline SQLite DB
+            var first = serbia.Items[0];
+            await db.AddFavoriteAsync(first);
+            var favs = await db.GetFavoritesAsync();
+            Assert.Contains(favs, f => f.StationUuid == first.StationUuid);
+
+            await db.RecordListeningHistoryAsync(first);
+            var hist = await db.GetHistoryAsync(20);
+            Assert.Contains(hist, h => h.StationUuid == first.StationUuid);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir))
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+    }
+
+    [Fact]
+    public void WhatsNew_ContainsLinux465Entry_AndFiltersByPlatform()
+    {
+        var root = FindRepoRoot();
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_wn_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new AppPaths(tmpDir);
+            var log = new LogService(paths);
+            var loc = new LocalizationService(paths, log, Path.Combine(root, "Localization"));
+
+            var vh = new VersionHistoryService(log);
+            Assert.NotNull(vh.LatestRelease);
+            Assert.Equal("4.6.5", vh.LatestRelease!.Version);
+            Assert.Contains("linux", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
+
+            var linuxListEn = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
+            Assert.NotEmpty(linuxListEn);
+            Assert.Equal("4.6.5", linuxListEn[0].Version);
+
+            loc.SetLanguage("sr-Latn");
+            var linuxListSr = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
+            Assert.Contains("Linux", linuxListSr[0].CopyableText);
+
+            loc.SetLanguage("sr-Cyrl");
+            var linuxListCyrl = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
+            Assert.NotEmpty(linuxListCyrl);
+            Assert.False(string.IsNullOrWhiteSpace(linuxListCyrl[0].FormattedDetails));
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
+    }
+
+    [Fact]
+    public void Shortcuts_HaveNoDuplicates_AndBlockOrcaConflicts()
+    {
+        var defaults = AppSettings.CreateDefaultShortcuts();
+        Assert.NotEmpty(defaults);
+
+        var conflicts = ShortcutService.FindConflicts(defaults);
+        Assert.Empty(conflicts);
+
+        foreach (var (action, gesture) in defaults)
+        {
+            Assert.False(ShortcutService.ConflictsWithOrca(gesture),
+                $"Default shortcut '{action}' ({gesture}) must not conflict with Orca.");
+        }
+
+        Assert.True(ShortcutService.ConflictsWithOrca("Insert+T"));
+        Assert.True(ShortcutService.ConflictsWithOrca("CapsLock+Space"));
+        Assert.True(ShortcutService.ConflictsWithOrca("Alt+Super+S"));
+        Assert.Equal("<Control><Shift>r", ShortcutService.ToGtkAccelerator("Ctrl+Shift+R"));
+    }
+
+    [Fact]
+    public void AudioAndVolume_Calibrated465Curve_AndLinuxPulseAlsaOptions()
+    {
+        var settings = new AppSettings();
+        Assert.Equal(70, settings.DefaultVolume);
+
+        var opts = RadioPlayerService.BuildLibVlcInitOptions();
+        Assert.Contains("--aout=pulse,alsa", opts);
+        Assert.DoesNotContain("--aout=mmdevice", opts);
+
+        Assert.Equal(0, RadioPlayerService.MapUiVolumeToLibVlcVolume(0));
+        Assert.Equal(100, RadioPlayerService.MapUiVolumeToLibVlcVolume(100, VolumeBoostLevel.Off));
+        Assert.InRange(RadioPlayerService.MapUiVolumeToLibVlcVolume(70), 70, 95);
+
+        var iso = AudioEqualizerEngine.MapUiBandsToLibVlcIsoBands([6, 5, 3, 1, 0, 0, 1, 2, 3, 4]);
+        Assert.Equal(10, iso.Length);
+    }
+
+    [Fact]
+    public void LinuxSecurity_SecretStore_EncryptsAndDetectsTampering()
+    {
+        var secret = Encoding.UTF8.GetBytes("ghp_example_token_for_unit_test_only");
+        var encrypted = LinuxSecretStore.ProtectBytes(secret, "unit-test");
+        Assert.NotEqual(secret, encrypted);
+
+        var decrypted = LinuxSecretStore.UnprotectBytes(encrypted, "unit-test");
+        Assert.Equal(secret, decrypted);
+
+        // Tamper one byte -> must fail authentication tag verification
+        encrypted[^1] ^= 0xFF;
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() =>
+            LinuxSecretStore.UnprotectBytes(encrypted, "unit-test"));
+    }
+
+    [Fact]
+    public void SettingsAndAutostart_PersistAtomically_AndBuildValidDesktopEntry()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_set_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new AppPaths(tmpDir);
+            var log = new LogService(paths);
+            var svc = new SettingsService(paths, log);
+
+            var cfg = svc.Current;
+            cfg.LanguageCode = "sr-Latn";
+            cfg.DefaultVolume = 75;
+            cfg.HighContrastMode = true;
+            svc.Save(cfg);
+
+            var svc2 = new SettingsService(paths, log);
+            Assert.Equal("sr-Latn", svc2.Current.LanguageCode);
+            Assert.Equal(75, svc2.Current.DefaultVolume);
+            Assert.True(svc2.Current.HighContrastMode);
+
+            var desktop = SettingsService.BuildAutostartDesktopEntry("/usr/bin/dare-world-radio-linux", startMinimized: true);
+            Assert.Contains("[Desktop Entry]", desktop);
+            Assert.Contains("Exec=/usr/bin/dare-world-radio-linux --minimized", desktop);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
+    }
+
+    [Fact]
+    public void Updater_TargetsOfficialLinuxRepo_AndVerifiesVersionsAndUrls()
+    {
+        Assert.True(UpdateService.IsTrustedOfficialDownloadUrl(
+            "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/Dare-World-Radio-Linux-4.6.5-amd64.deb"));
+        Assert.False(UpdateService.IsTrustedOfficialDownloadUrl(
+            "http://example.com/fake.deb"));
+        Assert.False(UpdateService.IsTrustedOfficialDownloadUrl(
+            "https://github.com/daretadija-code/dare-world-radio/releases/download/v4.6.5/Dare.World.Radio.4.6.5.Setup.exe"));
+
+        Assert.True(UpdateService.IsNewerVersion("4.6.6", "4.6.5"));
+        Assert.False(UpdateService.IsNewerVersion("4.6.5", "4.6.5"));
+        Assert.False(UpdateService.IsNewerVersion("4.6.4", "4.6.5"));
+    }
+
+    [Fact]
+    public void DownloadStats_TracksLinuxWindowsAndroidSeparately_AndExcludesAuxiliaryFiles()
+    {
+        Assert.Equal(ReleaseAssetKind.LinuxDeb, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.5-amd64.deb", "Linux"));
+        Assert.Equal(ReleaseAssetKind.LinuxAppImage, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.5-x86_64.AppImage", "Linux"));
+        Assert.Equal(ReleaseAssetKind.LinuxPortableTarGz, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz", "Linux"));
+        Assert.Equal(ReleaseAssetKind.SetupExe, GitHubDownloadStatsService.ClassifyAsset("Dare.World.Radio.4.6.5.Setup.exe", "Windows"));
+        Assert.Equal(ReleaseAssetKind.AndroidApk, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-4.6.5-Android.apk", "Android"));
+        Assert.Equal(ReleaseAssetKind.Auxiliary, GitHubDownloadStatsService.ClassifyAsset("SHA256SUMS.txt", "Linux"));
+        Assert.Equal(ReleaseAssetKind.Auxiliary, GitHubDownloadStatsService.ClassifyAsset("update-manifest.json", "Linux"));
+
+        var snap = GitHubDownloadStatsService.BuildSnapshot(
+            linuxReleases: [new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Linux", LinuxDebDownloads = 12, LinuxAppImageDownloads = 5, LinuxPortableDownloads = 3, TotalPackageDownloads = 20 }],
+            windowsReleases: [new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Windows", SetupDownloads = 100, PortableDownloads = 40, TotalPackageDownloads = 140 }],
+            androidReleases: [new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Android", ApkDownloads = 80, TotalPackageDownloads = 80 }]);
+
+        Assert.Equal(20, snap.TotalLinuxDownloads);
+        Assert.Equal(140, snap.TotalWindowsDownloads);
+        Assert.Equal(80, snap.TotalAndroidDownloads);
+        Assert.Equal(240, snap.TotalCombinedDownloads);
+
+        var text = GitHubDownloadStatsService.FormatPlainTextSummary(snap);
+        Assert.Contains("not unique users", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Linux DEB", text);
+        Assert.Contains("Windows Setup EXE", text);
+        Assert.Contains("Android APK", text);
+    }
+
+    [Fact]
+    public void ThemeCss_GeneratesAccessibleHighContrastAndFocusRules()
+    {
+        var s = new AppSettings { HighContrastMode = true, EnhancedFocusIndicator = true, FontSize = 18 };
+        var css = GtkAccessibility.BuildThemeCss(s);
+        Assert.Contains("#000000", css);
+        Assert.Contains("outline: 3px solid", css);
+        Assert.Contains("font-size: 18px", css);
+    }
+}

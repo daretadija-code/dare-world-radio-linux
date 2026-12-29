@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.daresoftware.DareWorldRadioLinux</id>
+  <name>Dare World Radio Linux</name>
+  <summary>Accessible worldwide internet radio player with 85,002 offline stations, 27 languages, 30 settings tabs, and Orca/AT-SPI2 support</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="org.daresoftware">
+    <name>Darko Tadić (Dare Software)</name>
+  </developer>
+  <description>
+    <p>Dare World Radio Linux is a complete, accessible internet radio player built with C# .NET 10, native GTK 4, LibVLC, and SQLite. It ships with the complete 85,002-station offline catalog (including full Balkan / Ex-YU, Serbia, cities, and diaspora coverage), independent radio stream recording, a 10-band equalizer, all 30 settings tabs, all 27 languages, What's New changelog viewer, and full Orca screen reader / AT-SPI2 accessibility.</p>
+  </description>
+  <launchable type="desktop-id">dare-world-radio-linux.desktop</launchable>
+  <url type="homepage">https://github.com/daretadija-code/dare-world-radio-linux</url>
+  <url type="bugtracker">https://github.com/daretadija-code/dare-world-radio-linux/issues</url>
+  <releases>
+    <release version="4.6.5" date="2026-12-28">
+      <description>
+        <p>Complete Linux 4.6.5 release aligned with Windows and Android 4.6.5: native GTK 4 / AT-SPI2 / Orca accessibility, 85,002-station offline SQLite catalog, all 30 settings tabs, all 27 languages, calibrated 70% default volume, independent recording, and GitHub Releases updater.</p>
+      </description>
+    </release>
+  </releases>
+</component>

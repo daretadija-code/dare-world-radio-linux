@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>dare-world-radio-linux</AssemblyName>
+    <RootNamespace>DareWorldRadio.Linux</RootNamespace>
+    <Product>Dare World Radio Linux</Product>
+    <AssemblyTitle>Dare World Radio Linux</AssemblyTitle>
+    <Description>Accessible worldwide internet radio player for Linux (85,002 stations, 27 languages, 30 settings tabs, Orca/AT-SPI2, LibVLC, GTK 4).</Description>
+    <Authors>Darko Tadić</Authors>
+    <Company>Dare Software</Company>
+    <Copyright>Copyright © 2026 Darko Tadić – Dare (GPL-3.0-only)</Copyright>
+    <Version>4.6.5</Version>
+    <PackageVersion>4.6.5</PackageVersion>
+    <AssemblyVersion>4.6.5.0</AssemblyVersion>
+    <FileVersion>4.6.5.0</FileVersion>
+    <InformationalVersion>4.6.5</InformationalVersion>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DareWorldRadio.Core\DareWorldRadio.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GirCore.Gtk-4.0" Version="0.7.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\Localization\*.json" Link="Resources\Localization\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Database\catalog.db.gz" Link="Resources\Database\catalog.db.gz" Condition="Exists('..\..\Database\catalog.db.gz')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Database\catalog-manifest.json" Link="Resources\Database\catalog-manifest.json" Condition="Exists('..\..\Database\catalog-manifest.json')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Database\version-history.json" Link="Resources\Catalog\version-history.json" Condition="Exists('..\..\Database\version-history.json')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Database\problem-reports-audit.json" Link="Resources\Catalog\problem-reports-audit.json" Condition="Exists('..\..\Database\problem-reports-audit.json')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Icons\dare-world-radio-linux.png" Link="Resources\Icons\dare-world-radio-linux.png" Condition="Exists('..\..\Icons\dare-world-radio-linux.png')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>
