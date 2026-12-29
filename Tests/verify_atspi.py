@@ -62,6 +62,15 @@ def main():
 
             if target_app is None:
                 print(f"FAIL: Dare World Radio Linux did not register in AT-SPI2 desktop registry for {tab_id}!")
+                proc.terminate()
+                try:
+                    out, err = proc.communicate(timeout=3)
+                    if out:
+                        print("STDOUT:", out.decode("utf-8", errors="replace")[-2000:])
+                    if err:
+                        print("STDERR:", err.decode("utf-8", errors="replace")[-2000:])
+                except Exception:
+                    pass
                 return 1
 
             nodes = []

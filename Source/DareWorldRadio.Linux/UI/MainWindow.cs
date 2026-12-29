@@ -31,7 +31,7 @@ public sealed class MainWindow
     private readonly Gtk.Label _sectionSubtitleLabel;
     private readonly Gtk.Box _facetBar;
     private readonly Gtk.ListBox _stationList;
-    private Gtk.PopoverMenu? _stationContextMenu;
+    private readonly Gtk.MenuButton _stationMenuButton;
     private readonly Gtk.Label _nowPlayingStationLabel;
     private readonly Gtk.Label _nowPlayingTrackLabel;
     private readonly Gtk.Label _qualityAndTimeLabel;
@@ -169,6 +169,11 @@ public sealed class MainWindow
         stationActionBar.Append(GtkBuilders.CreateButton(loc["Btn_ShareStation"], ShareSelectedStation));
         stationActionBar.Append(GtkBuilders.CreateButton(loc["Ctx_OpenWebsite"], OpenSelectedWebsite));
         stationActionBar.Append(GtkBuilders.CreateButton(loc["Sub_Btn_AddRadioStation"], () => AppDialogs.ShowSubmitStationDialog(_window, _services, _selectedStation)));
+        _stationMenuButton = Gtk.MenuButton.New();
+        _stationMenuButton.SetLabel(loc["Menu_Stations"]);
+        _stationMenuButton.SetMenuModel(BuildStationContextMenuModel());
+        GtkAccessibility.SetNameAndTooltip(_stationMenuButton, loc["Menu_Stations"], "Menu / Shift+F10");
+        stationActionBar.Append(_stationMenuButton);
         center.Append(stationActionBar);
 
         // Accessible Station List
@@ -1101,8 +1106,6 @@ public sealed class MainWindow
 
     private void AttachStationContextMenu()
     {
-        RebuildStationContextMenu();
-
         var rightClick = Gtk.GestureClick.New();
         rightClick.SetButton(3);
         rightClick.OnPressed += (_, args) =>
@@ -1138,21 +1141,12 @@ public sealed class MainWindow
         _stationList.AddController(listKeyCtrl);
     }
 
-    private void RebuildStationContextMenu()
-    {
-        try { _stationContextMenu?.Unparent(); } catch { }
-        _stationContextMenu = Gtk.PopoverMenu.NewFromModel(BuildStationContextMenuModel());
-        _stationContextMenu.SetParent(_stationList);
-        _stationContextMenu.SetHasArrow(true);
-        GtkAccessibility.SetAccessibleName(_stationContextMenu, _services.Localization["Menu_Stations"]);
-    }
-
     private void ShowStationContextMenu()
     {
         SyncSelectedStationFromList();
         if (_selectedStation is null && _services.Player.CurrentStation is null) return;
-        RebuildStationContextMenu();
-        _stationContextMenu?.Popup();
+        _stationMenuButton.SetMenuModel(BuildStationContextMenuModel());
+        _stationMenuButton.Popup();
     }
 
     private void ShareSelectedStation()
@@ -1350,7 +1344,6 @@ public sealed class MainWindow
 
     private void PerformExit()
     {
-        try { _stationContextMenu?.Unparent(); } catch { }
         ReleaseSleepInhibitor();
         _services.Settings.Save(_services.Settings.Current);
         if (_services.Settings.Current.AutoClearHistoryOnExit)
