@@ -291,6 +291,11 @@ public static class AppDialogs
                 services.Accessibility.Announce(loc["Status_Copied"]);
             }
         }));
+        footer.Append(GtkBuilders.CreateButton(loc["WhatsNew_Btn_CopyAll"], () =>
+        {
+            GtkBuilders.CopyToClipboard(win, services.VersionHistory.FormatAllVersionsForCopy(loc, currentFilter));
+            services.Accessibility.Announce(loc["Status_Copied"]);
+        }));
         footer.Append(GtkBuilders.CreateButton(loc["Btn_Close"], () => win.Close(), cssClass: "dwr-primary-btn"));
         root.Append(footer);
 
@@ -343,6 +348,18 @@ public static class AppDialogs
 
         root.Append(statusLbl);
         root.Append(GtkBuilders.WrapInScroll(notesView));
+
+        var dlRow = GtkBuilders.CreateHBox(6);
+        dlRow.Append(GtkBuilders.CreateButton(loc["Update_Btn_DirectWindows"], () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialWindowsLatestReleasePageUrl, services.Log)));
+        dlRow.Append(GtkBuilders.CreateButton(loc["Update_Btn_DirectAndroid"], () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialAndroidLatestReleasePageUrl, services.Log)));
+        dlRow.Append(GtkBuilders.CreateButton(loc["Update_Btn_DirectLinux"], () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialLatestReleasePageUrl, services.Log)));
+        root.Append(dlRow);
+        var guideLbl = GtkBuilders.CreateLabel(loc["Update_InstallGuidesBody"], wrap: true, muted: true);
+        guideLbl.SetSelectable(true);
+        root.Append(guideLbl);
 
         var footer = GtkBuilders.CreateHBox(8);
         footer.SetHalign(Gtk.Align.End);

@@ -1,5 +1,13 @@
 # Changelog — Dare World Radio Linux
 
+## [4.6.6] - 2026-12-29
+
+### Added & Synchronized (Windows, Android & Linux Full 3-Platform Parity)
+- **Tab 14 — Download & Update Statistics (14/30):** Fully synchronized with Windows and Android 4.6.6 — structured Orca/AT-SPI2-accessible cards showing unified GitHub release downloads for Windows (Setup EXE, Portable ZIP, Update ZIP), Android (APK), and Linux (`.deb`, `.AppImage`, Portable `.tar.gz`), latest version + release date per platform, updates comparison table with per-version counts & dates across all three platforms, complete release history, summary copy, and CSV export.
+- **Tab 13 — What's New:** Unified clean UTF-8 `version-history.json` synchronized identically across Windows, Android, and Linux (complete release history v1.0.0 – v4.6.6) with inline platform filters (All, Windows, Android, Linux, Shared), search, "View All Changes" toggle, copy single version, and copy all versions.
+- **Tab 8 — Updates:** Automatic update checking alongside direct manual package download access and clear installation procedures for all three platforms (Windows Setup EXE & Portable ZIP, Android APK, Linux `.deb`, `.AppImage`, and Portable `.tar.gz`).
+- **Accessibility & Packaging:** Verified Orca / AT-SPI2 accessibility tree, 30 unique settings tabs (zero duplicates), 27 languages, and 4.6.6 `.deb`, `.AppImage`, and Portable `.tar.gz` packages.
+
 ## [4.6.5] - 2026-12-28
 
 ### Added (Linux Edition)

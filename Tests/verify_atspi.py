@@ -39,55 +39,56 @@ def main():
 
     import pyatspi
 
-    proc = subprocess.Popen(
-        [binary, "--open-settings-tab", "TabGeneral"],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    for tab_id in ("TabGeneral", "TabUpdates", "TabWhatsNew", "TabDownloadStats"):
+        proc = subprocess.Popen(
+            [binary, "--open-settings-tab", tab_id],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
 
-    try:
-        desktop = pyatspi.Registry.getDesktop(0)
-        target_app = None
-        for _ in range(30):
-            time.sleep(0.5)
-            for i in range(desktop.childCount):
-                app = desktop.getChildAtIndex(i)
-                if app and ("dare" in (app.name or "").lower()):
-                    target_app = app
-                    break
-            if target_app is not None:
-                break
-
-        if target_app is None:
-            print("FAIL: Dare World Radio Linux did not register in AT-SPI2 desktop registry!")
-            return 1
-
-        nodes = []
-        walk_tree(target_app, nodes)
-        print(f"AT-SPI2 App Registered: '{target_app.name}' with {len(nodes)} accessible nodes.")
-
-        roles = {r for r, _ in nodes}
-        named_controls = [n for _, n in nodes if n]
-        tab_pages = [n for r, n in nodes if r in ("page tab", "page tab list") or "/30" in n]
-
-        print(f"Distinct AT-SPI roles exposed: {sorted(roles)}")
-        print(f"Named accessible nodes: {len(named_controls)}")
-        print(f"Settings tab accessible nodes detected: {len(tab_pages)}")
-
-        assert len(nodes) >= 25, f"Expected >= 25 AT-SPI2 accessible nodes, got {len(nodes)}"
-        assert len(named_controls) >= 15, f"Expected >= 15 named accessible controls, got {len(named_controls)}"
-        assert any("push button" == r for r, _ in nodes), "Expected accessible push button roles"
-        assert any("frame" == r or "dialog" == r for r, _ in nodes), "Expected accessible window frame/dialog"
-
-        print("PASS: Native GTK 4 AT-SPI2 accessibility tree verified for Orca compatibility.")
-        return 0
-    finally:
-        proc.terminate()
         try:
-            proc.wait(timeout=5)
-        except Exception:
-            proc.kill()
+            desktop = pyatspi.Registry.getDesktop(0)
+            target_app = None
+            for _ in range(30):
+                time.sleep(0.5)
+                for i in range(desktop.childCount):
+                    app = desktop.getChildAtIndex(i)
+                    if app and ("dare" in (app.name or "").lower()):
+                        target_app = app
+                        break
+                if target_app is not None:
+                    break
+
+            if target_app is None:
+                print(f"FAIL: Dare World Radio Linux did not register in AT-SPI2 desktop registry for {tab_id}!")
+                return 1
+
+            nodes = []
+            walk_tree(target_app, nodes)
+            print(f"[{tab_id}] AT-SPI2 App Registered: '{target_app.name}' with {len(nodes)} accessible nodes.")
+
+            roles = {r for r, _ in nodes}
+            named_controls = [n for _, n in nodes if n]
+            tab_pages = [n for r, n in nodes if r in ("page tab", "page tab list") or "/30" in n]
+
+            print(f"[{tab_id}] Distinct AT-SPI roles exposed: {sorted(roles)}")
+            print(f"[{tab_id}] Named accessible nodes: {len(named_controls)}")
+            print(f"[{tab_id}] Settings tab accessible nodes detected: {len(tab_pages)}")
+
+            assert len(nodes) >= 25, f"Expected >= 25 AT-SPI2 accessible nodes for {tab_id}, got {len(nodes)}"
+            assert len(named_controls) >= 15, f"Expected >= 15 named accessible controls for {tab_id}, got {len(named_controls)}"
+            assert any("push button" == r for r, _ in nodes), f"Expected accessible push button roles for {tab_id}"
+            assert any("frame" == r or "dialog" == r for r, _ in nodes), f"Expected accessible window frame/dialog for {tab_id}"
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+
+    print("PASS: Native GTK 4 AT-SPI2 accessibility tree verified for Orca across General, Updates, What's New, and Download Statistics tabs.")
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())

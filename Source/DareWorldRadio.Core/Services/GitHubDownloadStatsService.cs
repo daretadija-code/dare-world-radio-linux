@@ -113,7 +113,9 @@ public sealed class DownloadStatisticsSnapshot
     public long LinuxDebDownloads { get; set; }
     public long LinuxAppImageDownloads { get; set; }
     public long LinuxPortableDownloads { get; set; }
+    public long LinuxUpdateReleasesDownloads { get; set; }
     public string LatestLinuxVersion { get; set; } = string.Empty;
+    public string LatestLinuxDate { get; set; } = "—";
     public long LatestLinuxDownloads { get; set; }
 
     // Windows — strictly separate
@@ -123,6 +125,7 @@ public sealed class DownloadStatisticsSnapshot
     public long WindowsUpdateZipDownloads { get; set; }
     public long WindowsUpdateReleasesDownloads { get; set; }
     public string LatestWindowsVersion { get; set; } = string.Empty;
+    public string LatestWindowsDate { get; set; } = "—";
     public long LatestWindowsDownloads { get; set; }
 
     // Android — strictly separate
@@ -130,6 +133,7 @@ public sealed class DownloadStatisticsSnapshot
     public long AndroidApkDownloads { get; set; }
     public long AndroidUpdateReleasesDownloads { get; set; }
     public string LatestAndroidVersion { get; set; } = string.Empty;
+    public string LatestAndroidDate { get; set; } = "—";
     public long LatestAndroidDownloads { get; set; }
 
     // Combined informational sum (note: file downloads, NOT unique users)
@@ -276,61 +280,95 @@ public sealed class GitHubDownloadStatsService : IDisposable
         }
     }
 
+    public static (int Major, int Minor, int Patch) ParseVersionTuple(string version)
+    {
+        var clean = (version ?? string.Empty).Trim().TrimStart('v', 'V').Split('-')[0];
+        var parts = clean.Split('.');
+        int p0 = parts.Length > 0 && int.TryParse(parts[0], out var v0) ? v0 : 0;
+        int p1 = parts.Length > 1 && int.TryParse(parts[1], out var v1) ? v1 : 0;
+        int p2 = parts.Length > 2 && int.TryParse(parts[2], out var v2) ? v2 : 0;
+        return (p0, p1, p2);
+    }
+
     public static DownloadStatisticsSnapshot BuildSnapshot(
         List<ReleaseDownloadInfo> linuxReleases,
         List<ReleaseDownloadInfo> windowsReleases,
         List<ReleaseDownloadInfo> androidReleases)
     {
+        var linSorted = linuxReleases
+            .OrderByDescending(r => ParseVersionTuple(r.Version))
+            .ThenByDescending(r => r.PublishedAtUtc)
+            .ToList();
+        var winSorted = windowsReleases
+            .OrderByDescending(r => ParseVersionTuple(r.Version))
+            .ThenByDescending(r => r.PublishedAtUtc)
+            .ToList();
+        var andSorted = androidReleases
+            .OrderByDescending(r => ParseVersionTuple(r.Version))
+            .ThenByDescending(r => r.PublishedAtUtc)
+            .ToList();
+
         var snap = new DownloadStatisticsSnapshot
         {
+            SchemaVersion = 2,
             FetchedAtUtc = DateTime.UtcNow,
-            LinuxReleases = linuxReleases,
-            WindowsReleases = windowsReleases,
-            AndroidReleases = androidReleases,
-            LinuxDebDownloads = linuxReleases.Sum(r => r.LinuxDebDownloads),
-            LinuxAppImageDownloads = linuxReleases.Sum(r => r.LinuxAppImageDownloads),
-            LinuxPortableDownloads = linuxReleases.Sum(r => r.LinuxPortableDownloads),
-            TotalLinuxDownloads = linuxReleases.Sum(r => r.TotalPackageDownloads),
-            WindowsSetupDownloads = windowsReleases.Sum(r => r.SetupDownloads),
-            WindowsPortableDownloads = windowsReleases.Sum(r => r.PortableDownloads),
-            WindowsUpdateZipDownloads = windowsReleases.Sum(r => r.UpdateZipDownloads),
-            TotalWindowsDownloads = windowsReleases.Sum(r => r.TotalPackageDownloads),
-            AndroidApkDownloads = androidReleases.Sum(r => r.ApkDownloads),
-            TotalAndroidDownloads = androidReleases.Sum(r => r.TotalPackageDownloads)
+            LinuxReleases = linSorted,
+            WindowsReleases = winSorted,
+            AndroidReleases = andSorted,
+            LinuxDebDownloads = linSorted.Sum(r => r.LinuxDebDownloads),
+            LinuxAppImageDownloads = linSorted.Sum(r => r.LinuxAppImageDownloads),
+            LinuxPortableDownloads = linSorted.Sum(r => r.LinuxPortableDownloads),
+            TotalLinuxDownloads = linSorted.Sum(r => r.TotalPackageDownloads),
+            LinuxUpdateReleasesDownloads = linSorted.Count > 1 ? linSorted.Take(linSorted.Count - 1).Sum(r => r.TotalPackageDownloads) : 0,
+            WindowsSetupDownloads = winSorted.Sum(r => r.SetupDownloads),
+            WindowsPortableDownloads = winSorted.Sum(r => r.PortableDownloads),
+            WindowsUpdateZipDownloads = winSorted.Sum(r => r.UpdateZipDownloads),
+            TotalWindowsDownloads = winSorted.Sum(r => r.TotalPackageDownloads),
+            WindowsUpdateReleasesDownloads = winSorted.Count > 1 ? winSorted.Take(winSorted.Count - 1).Sum(r => r.TotalPackageDownloads) : 0,
+            AndroidApkDownloads = andSorted.Sum(r => r.ApkDownloads),
+            TotalAndroidDownloads = andSorted.Sum(r => r.TotalPackageDownloads),
+            AndroidUpdateReleasesDownloads = andSorted.Count > 1 ? andSorted.Take(andSorted.Count - 1).Sum(r => r.TotalPackageDownloads) : 0
         };
 
         snap.TotalCombinedDownloads = snap.TotalLinuxDownloads + snap.TotalWindowsDownloads + snap.TotalAndroidDownloads;
 
-        if (linuxReleases.Count > 0)
+        if (linSorted.Count > 0)
         {
-            snap.LatestLinuxVersion = linuxReleases[0].Version;
-            snap.LatestLinuxDownloads = linuxReleases[0].TotalPackageDownloads;
+            snap.LatestLinuxVersion = linSorted[0].Version;
+            snap.LatestLinuxDate = linSorted[0].PublishedDateDisplay;
+            snap.LatestLinuxDownloads = linSorted[0].TotalPackageDownloads;
         }
-        if (windowsReleases.Count > 0)
+        if (winSorted.Count > 0)
         {
-            snap.LatestWindowsVersion = windowsReleases[0].Version;
-            snap.LatestWindowsDownloads = windowsReleases[0].TotalPackageDownloads;
-            snap.WindowsUpdateReleasesDownloads = windowsReleases.Skip(1).Sum(r => r.TotalPackageDownloads);
+            snap.LatestWindowsVersion = winSorted[0].Version;
+            snap.LatestWindowsDate = winSorted[0].PublishedDateDisplay;
+            snap.LatestWindowsDownloads = winSorted[0].TotalPackageDownloads;
         }
-        if (androidReleases.Count > 0)
+        if (andSorted.Count > 0)
         {
-            snap.LatestAndroidVersion = androidReleases[0].Version;
-            snap.LatestAndroidDownloads = androidReleases[0].TotalPackageDownloads;
-            snap.AndroidUpdateReleasesDownloads = androidReleases.Skip(1).Sum(r => r.TotalPackageDownloads);
+            snap.LatestAndroidVersion = andSorted[0].Version;
+            snap.LatestAndroidDate = andSorted[0].PublishedDateDisplay;
+            snap.LatestAndroidDownloads = andSorted[0].TotalPackageDownloads;
         }
 
-        snap.AllReleasesHistory = linuxReleases
-            .Concat(windowsReleases)
-            .Concat(androidReleases)
-            .OrderByDescending(r => r.PublishedAtUtc)
+        snap.AllReleasesHistory = winSorted
+            .Concat(andSorted)
+            .Concat(linSorted)
+            .OrderByDescending(r => ParseVersionTuple(r.Version))
+            .ThenByDescending(r => r.PublishedAtUtc)
+            .ThenBy(r => r.Platform, StringComparer.Ordinal)
             .ToList();
 
-        var versions = snap.AllReleasesHistory.Select(r => r.Version).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var versions = snap.AllReleasesHistory
+            .Select(r => r.Version)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(ParseVersionTuple)
+            .ToList();
         foreach (var ver in versions)
         {
-            var l = linuxReleases.FirstOrDefault(r => r.Version.Equals(ver, StringComparison.OrdinalIgnoreCase));
-            var w = windowsReleases.FirstOrDefault(r => r.Version.Equals(ver, StringComparison.OrdinalIgnoreCase));
-            var a = androidReleases.FirstOrDefault(r => r.Version.Equals(ver, StringComparison.OrdinalIgnoreCase));
+            var l = linSorted.FirstOrDefault(r => r.Version.Equals(ver, StringComparison.OrdinalIgnoreCase));
+            var w = winSorted.FirstOrDefault(r => r.Version.Equals(ver, StringComparison.OrdinalIgnoreCase));
+            var a = andSorted.FirstOrDefault(r => r.Version.Equals(ver, StringComparison.OrdinalIgnoreCase));
             snap.VersionComparisons.Add(new VersionPlatformComparisonRow
             {
                 Version = ver,
@@ -353,7 +391,7 @@ public sealed class GitHubDownloadStatsService : IDisposable
         CancellationToken ct)
     {
         var results = new List<ReleaseDownloadInfo>();
-        for (var page = 1; page <= 5; page++)
+        for (var page = 1; page <= 15; page++)
         {
             var url = string.Format(CultureInfo.InvariantCulture, apiTemplate, page);
             using var resp = await _http.GetAsync(url, ct);

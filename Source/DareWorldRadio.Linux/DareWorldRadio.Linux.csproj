@@ -13,11 +13,11 @@
     <Authors>Darko Tadić</Authors>
     <Company>Dare Software</Company>
     <Copyright>Copyright © 2026 Darko Tadić – Dare (GPL-3.0-only)</Copyright>
-    <Version>4.6.5</Version>
-    <PackageVersion>4.6.5</PackageVersion>
-    <AssemblyVersion>4.6.5.0</AssemblyVersion>
-    <FileVersion>4.6.5.0</FileVersion>
-    <InformationalVersion>4.6.5</InformationalVersion>
+    <Version>4.6.6</Version>
+    <PackageVersion>4.6.6</PackageVersion>
+    <AssemblyVersion>4.6.6.0</AssemblyVersion>
+    <FileVersion>4.6.6.0</FileVersion>
+    <InformationalVersion>4.6.6</InformationalVersion>
     <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
 

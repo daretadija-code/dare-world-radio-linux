@@ -15,6 +15,11 @@
   <url type="homepage">https://github.com/daretadija-code/dare-world-radio-linux</url>
   <url type="bugtracker">https://github.com/daretadija-code/dare-world-radio-linux/issues</url>
   <releases>
+    <release version="4.6.6" date="2026-12-29">
+      <description>
+        <p>Full three-platform synchronization (Windows, Android, and Linux): unified Download &amp; Update Statistics (Tab 14 of 30), unified complete What's New release history (Tab 13 of 30), and Updates with manual package downloads and installation instructions for all three platforms (Tab 8 of 30), with native Orca / AT-SPI2 accessibility.</p>
+      </description>
+    </release>
     <release version="4.6.5" date="2026-12-28">
       <description>
         <p>Complete Linux 4.6.5 release aligned with Windows and Android 4.6.5: native GTK 4 / AT-SPI2 / Orca accessibility, 85,002-station offline SQLite catalog, all 30 settings tabs, all 27 languages, calibrated 70% default volume, independent recording, and GitHub Releases updater.</p>

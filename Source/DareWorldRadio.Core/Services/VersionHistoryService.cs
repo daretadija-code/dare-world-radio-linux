@@ -81,7 +81,7 @@ public sealed partial class VersionReleaseDisplayItem : ObservableObject
 public sealed class VersionHistoryService
 {
     public const string RemoteHistoryUrl =
-        "https://raw.githubusercontent.com/daretadija-code/dare-world-radio-linux/main/Database/version-history.json";
+        "https://raw.githubusercontent.com/daretadija-code/dare-world-radio/main/Catalog/version-history.json";
 
     private static readonly string[] CategoryOrder =
     [
@@ -198,29 +198,45 @@ public sealed class VersionHistoryService
             var changedSb = new StringBuilder();
             var removedSb = new StringBuilder();
 
-            foreach (var cat in CategoryOrder)
-            {
-                var catItems = matchingEntries.Where(e => e.Category.Equals(cat, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (catItems.Count == 0) continue;
+            (Func<VersionChangeItem, bool> Predicate, string HeadingKey)[] platformGroups =
+            [
+                (e => e.Platform.Equals("all", StringComparison.OrdinalIgnoreCase) || e.Platform.Equals("both", StringComparison.OrdinalIgnoreCase), "WhatsNew_Sec_Shared"),
+                (e => e.Platform.Equals("windows", StringComparison.OrdinalIgnoreCase), "WhatsNew_Sec_Windows"),
+                (e => e.Platform.Equals("android", StringComparison.OrdinalIgnoreCase), "WhatsNew_Sec_Android"),
+                (e => e.Platform.Equals("linux", StringComparison.OrdinalIgnoreCase), "WhatsNew_Sec_Linux")
+            ];
 
-                var catHeading = FormatCategoryHeading(cat, loc);
-                sb.AppendLine($"■ {catHeading}:");
-                foreach (var item in catItems)
+            foreach (var (predicate, headingKey) in platformGroups)
+            {
+                var groupEntries = matchingEntries.Where(predicate).ToList();
+                if (groupEntries.Count == 0) continue;
+
+                sb.AppendLine($"=== {loc[headingKey]} ===");
+                foreach (var cat in CategoryOrder)
                 {
-                    var text = ResolveLocalizedText(item.Translations, item.Sr, item.En, lang);
-                    var platTag = item.Platform.ToLowerInvariant() switch
+                    var catItems = groupEntries.Where(e => e.Category.Equals(cat, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (catItems.Count == 0) continue;
+
+                    var catHeading = FormatCategoryHeading(cat, loc);
+                    sb.AppendLine($"  [{catHeading}]");
+                    foreach (var item in catItems)
                     {
-                        "linux" => "[Linux] ",
-                        "windows" => "[Windows] ",
-                        "android" => "[Android] ",
-                        _ => string.Empty
-                    };
-                    var line = $"  • {platTag}{text}";
-                    sb.AppendLine(line);
-                    if (cat is "added" or "improved") addedSb.AppendLine(line);
-                    else if (cat == "fixed") fixedSb.AppendLine(line);
-                    else if (cat is "changed" or "optimizations") changedSb.AppendLine(line);
-                    else if (cat == "removed") removedSb.AppendLine(line);
+                        var text = ResolveLocalizedText(item.Translations, item.Sr, item.En, lang);
+                        var platTag = item.Platform.ToLowerInvariant() switch
+                        {
+                            "linux" => $"[{loc["WhatsNew_Platform_LinuxOnly"]}] ",
+                            "windows" => $"[{loc["WhatsNew_Platform_WindowsOnly"]}] ",
+                            "android" => $"[{loc["WhatsNew_Platform_AndroidOnly"]}] ",
+                            "all" => $"[{loc["WhatsNew_Platform_All3"]}] ",
+                            _ => $"[{loc["WhatsNew_Platform_Both"]}] "
+                        };
+                        var line = $"  • {platTag}{text}";
+                        sb.AppendLine(line);
+                        if (cat is "added" or "improved") addedSb.AppendLine(line);
+                        else if (cat == "fixed") fixedSb.AppendLine(line);
+                        else if (cat is "changed" or "optimizations") changedSb.AppendLine(line);
+                        else if (cat == "removed") removedSb.AppendLine(line);
+                    }
                 }
                 sb.AppendLine();
             }
@@ -255,6 +271,24 @@ public sealed class VersionHistoryService
         return results;
     }
 
+    public string FormatAllVersionsForCopy(
+        LocalizationService loc,
+        VersionPlatformFilter filter = VersionPlatformFilter.All)
+    {
+        var items = BuildDisplayList(loc, filter);
+        var sb = new StringBuilder();
+        sb.AppendLine($"Dare World Radio — {loc["WhatsNew_AllVersionsHeading"]}");
+        sb.AppendLine(new string('=', 48));
+        foreach (var item in items)
+        {
+            sb.AppendLine();
+            sb.AppendLine(item.CopyableText);
+            sb.AppendLine();
+            sb.AppendLine(new string('-', 40));
+        }
+        return sb.ToString().Trim();
+    }
+
     private static bool MatchesPlatformFilter(VersionReleaseRecord rel, VersionPlatformFilter filter) => filter switch
     {
         VersionPlatformFilter.All => true,
@@ -268,7 +302,7 @@ public sealed class VersionHistoryService
     private static bool MatchesEntryPlatform(VersionChangeItem item, VersionPlatformFilter filter) => filter switch
     {
         VersionPlatformFilter.All => true,
-        VersionPlatformFilter.Linux => item.Platform.Equals("linux", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("all", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("both", StringComparison.OrdinalIgnoreCase),
+        VersionPlatformFilter.Linux => item.Platform.Equals("linux", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("all", StringComparison.OrdinalIgnoreCase),
         VersionPlatformFilter.Windows => item.Platform.Equals("windows", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("all", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("both", StringComparison.OrdinalIgnoreCase),
         VersionPlatformFilter.Android => item.Platform.Equals("android", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("all", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("both", StringComparison.OrdinalIgnoreCase),
         VersionPlatformFilter.Shared => item.Platform.Equals("both", StringComparison.OrdinalIgnoreCase) || item.Platform.Equals("all", StringComparison.OrdinalIgnoreCase),

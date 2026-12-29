@@ -30,9 +30,10 @@ public sealed class DareWorldRadioLinuxTests
     }
 
     [Fact]
-    public void IdentityAndVersion_Match465Requirements()
+    public void IdentityAndVersion_Match466Requirements()
     {
-        Assert.Equal("4.6.5", LicenseContentProvider.AppVersion);
+        Assert.Equal("4.6.6", LicenseContentProvider.AppVersion);
+        Assert.Equal("2026-12-29", LicenseContentProvider.ReleaseDateIso);
         var enLicense = LicenseContentProvider.GetLicenseText("en");
         Assert.Contains("Darko Tadić", enLicense);
         Assert.Contains("GPL-3.0-only", enLicense);
@@ -148,7 +149,7 @@ public sealed class DareWorldRadioLinuxTests
     }
 
     [Fact]
-    public void WhatsNew_ContainsLinux465Entry_AndFiltersByPlatform()
+    public void WhatsNew_ContainsUnified466Entry_AndFiltersByAllThreePlatforms()
     {
         var root = FindRepoRoot();
         var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_wn_{Guid.NewGuid():N}");
@@ -160,12 +161,19 @@ public sealed class DareWorldRadioLinuxTests
 
             var vh = new VersionHistoryService(log);
             Assert.NotNull(vh.LatestRelease);
-            Assert.Equal("4.6.5", vh.LatestRelease!.Version);
+            Assert.Equal("4.6.6", vh.LatestRelease!.Version);
+            Assert.Contains("windows", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("android", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
             Assert.Contains("linux", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
+            Assert.True(vh.Releases.Count >= 50, "Complete release history must be present");
 
             var linuxListEn = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
-            Assert.NotEmpty(linuxListEn);
-            Assert.Equal("4.6.5", linuxListEn[0].Version);
+            Assert.True(linuxListEn.Count >= 2);
+            Assert.Equal("4.6.6", linuxListEn[0].Version);
+
+            var allCopy = vh.FormatAllVersionsForCopy(loc, VersionPlatformFilter.All);
+            Assert.Contains("4.6.6", allCopy);
+            Assert.Contains("4.6.5", allCopy);
 
             loc.SetLanguage("sr-Latn");
             var linuxListSr = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
@@ -269,40 +277,56 @@ public sealed class DareWorldRadioLinuxTests
     }
 
     [Fact]
-    public void Updater_TargetsOfficialLinuxRepo_AndVerifiesVersionsAndUrls()
+    public void Updater_TargetsOfficialLinuxRepo_AndExposesAllThreePlatformReleaseUrls()
     {
         Assert.True(UpdateService.IsTrustedOfficialDownloadUrl(
-            "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/Dare-World-Radio-Linux-4.6.5-amd64.deb"));
+            "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.6/Dare-World-Radio-Linux-4.6.6-amd64.deb"));
         Assert.False(UpdateService.IsTrustedOfficialDownloadUrl(
             "http://example.com/fake.deb"));
         Assert.False(UpdateService.IsTrustedOfficialDownloadUrl(
-            "https://github.com/daretadija-code/dare-world-radio/releases/download/v4.6.5/Dare.World.Radio.4.6.5.Setup.exe"));
+            "https://github.com/daretadija-code/dare-world-radio/releases/download/v4.6.6/Dare.World.Radio.4.6.6.Setup.exe"));
 
-        Assert.True(UpdateService.IsNewerVersion("4.6.6", "4.6.5"));
-        Assert.False(UpdateService.IsNewerVersion("4.6.5", "4.6.5"));
-        Assert.False(UpdateService.IsNewerVersion("4.6.4", "4.6.5"));
+        Assert.Equal("https://github.com/daretadija-code/dare-world-radio/releases/latest", UpdateService.OfficialWindowsLatestReleasePageUrl);
+        Assert.Equal("https://github.com/daretadija-code/dare-world-radio-android/releases/latest", UpdateService.OfficialAndroidLatestReleasePageUrl);
+        Assert.Equal("https://github.com/daretadija-code/dare-world-radio-linux/releases/latest", UpdateService.OfficialLatestReleasePageUrl);
+
+        Assert.True(UpdateService.IsNewerVersion("4.6.7", "4.6.6"));
+        Assert.False(UpdateService.IsNewerVersion("4.6.6", "4.6.6"));
+        Assert.False(UpdateService.IsNewerVersion("4.6.5", "4.6.6"));
     }
 
     [Fact]
     public void DownloadStats_TracksLinuxWindowsAndroidSeparately_AndExcludesAuxiliaryFiles()
     {
-        Assert.Equal(ReleaseAssetKind.LinuxDeb, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.5-amd64.deb", "Linux"));
-        Assert.Equal(ReleaseAssetKind.LinuxAppImage, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.5-x86_64.AppImage", "Linux"));
-        Assert.Equal(ReleaseAssetKind.LinuxPortableTarGz, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz", "Linux"));
-        Assert.Equal(ReleaseAssetKind.SetupExe, GitHubDownloadStatsService.ClassifyAsset("Dare.World.Radio.4.6.5.Setup.exe", "Windows"));
-        Assert.Equal(ReleaseAssetKind.AndroidApk, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-4.6.5-Android.apk", "Android"));
+        Assert.Equal(ReleaseAssetKind.LinuxDeb, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.6-amd64.deb", "Linux"));
+        Assert.Equal(ReleaseAssetKind.LinuxAppImage, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.6-x86_64.AppImage", "Linux"));
+        Assert.Equal(ReleaseAssetKind.LinuxPortableTarGz, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.6.6-Portable-linux-x64.tar.gz", "Linux"));
+        Assert.Equal(ReleaseAssetKind.SetupExe, GitHubDownloadStatsService.ClassifyAsset("Dare.World.Radio.4.6.6.Setup.exe", "Windows"));
+        Assert.Equal(ReleaseAssetKind.AndroidApk, GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-4.6.6-Android.apk", "Android"));
         Assert.Equal(ReleaseAssetKind.Auxiliary, GitHubDownloadStatsService.ClassifyAsset("SHA256SUMS.txt", "Linux"));
         Assert.Equal(ReleaseAssetKind.Auxiliary, GitHubDownloadStatsService.ClassifyAsset("update-manifest.json", "Linux"));
 
         var snap = GitHubDownloadStatsService.BuildSnapshot(
-            linuxReleases: [new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Linux", LinuxDebDownloads = 12, LinuxAppImageDownloads = 5, LinuxPortableDownloads = 3, TotalPackageDownloads = 20 }],
-            windowsReleases: [new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Windows", SetupDownloads = 100, PortableDownloads = 40, TotalPackageDownloads = 140 }],
-            androidReleases: [new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Android", ApkDownloads = 80, TotalPackageDownloads = 80 }]);
+            linuxReleases:
+            [
+                new ReleaseDownloadInfo { Version = "4.6.6", Platform = "Linux", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), LinuxDebDownloads = 12, LinuxAppImageDownloads = 5, LinuxPortableDownloads = 3, TotalPackageDownloads = 20 },
+                new ReleaseDownloadInfo { Version = "4.6.5", Platform = "Linux", PublishedAtUtc = new DateTime(2026, 12, 29, 10, 0, 0, DateTimeKind.Utc), LinuxDebDownloads = 4, TotalPackageDownloads = 4 }
+            ],
+            windowsReleases: [new ReleaseDownloadInfo { Version = "4.6.6", Platform = "Windows", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), SetupDownloads = 100, PortableDownloads = 40, TotalPackageDownloads = 140 }],
+            androidReleases: [new ReleaseDownloadInfo { Version = "4.6.6", Platform = "Android", PublishedAtUtc = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc), ApkDownloads = 80, TotalPackageDownloads = 80 }]);
 
-        Assert.Equal(20, snap.TotalLinuxDownloads);
+        Assert.Equal(24, snap.TotalLinuxDownloads);
+        Assert.Equal(20, snap.LinuxUpdateReleasesDownloads);
+        Assert.Equal("4.6.6", snap.LatestLinuxVersion);
         Assert.Equal(140, snap.TotalWindowsDownloads);
         Assert.Equal(80, snap.TotalAndroidDownloads);
-        Assert.Equal(240, snap.TotalCombinedDownloads);
+        Assert.Equal(244, snap.TotalCombinedDownloads);
+
+        var row466 = Assert.Single(snap.VersionComparisons, r => r.Version == "4.6.6");
+        Assert.Equal(140, row466.WindowsDownloads);
+        Assert.Equal(80, row466.AndroidDownloads);
+        Assert.Equal(20, row466.LinuxDownloads);
+        Assert.Equal(240, row466.CombinedDownloads);
 
         var text = GitHubDownloadStatsService.FormatPlainTextSummary(snap);
         Assert.Contains("not unique users", text, StringComparison.OrdinalIgnoreCase);

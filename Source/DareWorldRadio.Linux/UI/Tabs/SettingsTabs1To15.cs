@@ -411,15 +411,51 @@ public sealed class SettingsTabs1To15
         box.Append(GtkBuilders.CreateCheck(loc["Set_CheckUpdatesStartup"], _draft.CheckUpdatesOnStartup, v => _draft.CheckUpdatesOnStartup = v));
         box.Append(GtkBuilders.CreateLabel($"{loc["Update_CurrentVersionLabel"]}: Dare World Radio Linux {LicenseContentProvider.AppVersion}"));
         box.Append(GtkBuilders.CreateLabel($"Mode: {(_services.Paths.IsAppImageMode ? "AppImage" : _services.Paths.IsPortableMode ? "Portable" : "Installed (.deb / System)")}", muted: true));
-        box.Append(GtkBuilders.CreateLabel($"GitHub Releases: {UpdateService.OfficialLatestReleasePageUrl}", muted: true));
         box.Append(GtkBuilders.CreateLabel("Updates never overwrite your user SQLite database, favorites, recordings, or settings.", muted: true));
 
-        var row = GtkBuilders.CreateHBox(8);
-        row.Append(GtkBuilders.CreateButton(loc["Shortcut_CheckUpdates"], () => AppDialogs.ShowUpdateDialog(_owner, _services), cssClass: "dwr-primary-btn"));
-        row.Append(GtkBuilders.CreateButton(loc["Update_Btn_DirectLinux"], () => LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialLatestReleasePageUrl, _services.Log)));
-        row.Append(GtkBuilders.CreateButton("Windows Releases", () => LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialWindowsLatestReleasePageUrl, _services.Log)));
-        row.Append(GtkBuilders.CreateButton("Android Releases", () => LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialAndroidLatestReleasePageUrl, _services.Log)));
-        box.Append(row);
+        var primaryRow = GtkBuilders.CreateHBox(8);
+        primaryRow.Append(GtkBuilders.CreateButton(loc["Shortcut_CheckUpdates"], () => AppDialogs.ShowUpdateDialog(_owner, _services), cssClass: "dwr-primary-btn"));
+        primaryRow.Append(GtkBuilders.CreateButton(loc["Nav_WhatsNew"], () => AppDialogs.ShowWhatsNewDialog(_owner, _services)));
+        primaryRow.Append(GtkBuilders.CreateButton("Copy Version Info", () =>
+        {
+            var info = $"Dare World Radio Linux {LicenseContentProvider.AppVersion} ({LicenseContentProvider.ReleaseDateIso})\n" +
+                       $"Windows: {UpdateService.OfficialWindowsLatestReleasePageUrl}\n" +
+                       $"Android: {UpdateService.OfficialAndroidLatestReleasePageUrl}\n" +
+                       $"Linux: {UpdateService.OfficialLatestReleasePageUrl}";
+            GtkBuilders.CopyToClipboard(_owner, info);
+            SetStatus("Version & download info copied.");
+        }));
+        box.Append(primaryRow);
+
+        // Direct Manual Download Links & Installation Procedures for Windows, Android, and Linux
+        var directCard = GtkBuilders.CreateCardSection(loc["Update_DirectLinksHeading"]);
+        var dlRow = GtkBuilders.CreateHBox(8);
+        dlRow.Append(GtkBuilders.CreateButton(loc["Update_Btn_DirectWindows"], () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialWindowsLatestReleasePageUrl, _services.Log)));
+        dlRow.Append(GtkBuilders.CreateButton(loc["Update_Btn_DirectAndroid"], () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialAndroidLatestReleasePageUrl, _services.Log)));
+        dlRow.Append(GtkBuilders.CreateButton(loc["Update_Btn_DirectLinux"], () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialLatestReleasePageUrl, _services.Log)));
+        directCard.Append(dlRow);
+
+        var winUrlLbl = GtkBuilders.CreateLabel($"{loc["Update_DirectWindowsUrlLabel"]} {UpdateService.OfficialWindowsLatestReleasePageUrl}", muted: true);
+        winUrlLbl.SetSelectable(true);
+        directCard.Append(winUrlLbl);
+
+        var andUrlLbl = GtkBuilders.CreateLabel($"{loc["Update_DirectAndroidUrlLabel"]} {UpdateService.OfficialAndroidLatestReleasePageUrl}", muted: true);
+        andUrlLbl.SetSelectable(true);
+        directCard.Append(andUrlLbl);
+
+        var linUrlLbl = GtkBuilders.CreateLabel($"{loc["Update_DirectLinuxUrlLabel"]} {UpdateService.OfficialLatestReleasePageUrl}", muted: true);
+        linUrlLbl.SetSelectable(true);
+        directCard.Append(linUrlLbl);
+
+        directCard.Append(GtkBuilders.CreateHeading(loc["Update_InstallGuidesHeading"]));
+        var guideLbl = GtkBuilders.CreateLabel(loc["Update_InstallGuidesBody"], wrap: true);
+        guideLbl.SetSelectable(true);
+        GtkAccessibility.SetAccessibleName(guideLbl, loc["Update_InstallGuidesHeading"]);
+        directCard.Append(guideLbl);
+        box.Append(directCard);
 
         var v464 = GtkBuilders.CreateCardSection(loc["Set464_SectionHeading"]);
         string[] checkIntervals = ["Startup", "Daily", "Weekly", "Manual"];
@@ -620,82 +656,257 @@ public sealed class SettingsTabs1To15
         return box;
     }
 
-    // 13. WHAT'S NEW & CHANGED
+    // 13. WHAT'S NEW & CHANGED (UNIFIED WINDOWS + ANDROID + LINUX COMPLETE HISTORY)
     private Gtk.Widget BuildTab13WhatsNew()
     {
         var loc = _services.Localization;
         var box = GtkBuilders.CreateVBox(8, 12);
         box.Append(GtkBuilders.CreateHeading($"13. {loc["Nav_WhatsNew"]} — {LicenseContentProvider.AppVersion}"));
 
-        var items = _services.VersionHistory.BuildDisplayList(loc, VersionPlatformFilter.All);
+        var currentFilter = VersionPlatformFilter.All;
+        var searchQuery = string.Empty;
+        var showAllHistory = false;
+        IReadOnlyList<VersionReleaseDisplayItem> currentItems = [];
+
+        var listBox = Gtk.ListBox.New();
+        GtkAccessibility.SetAccessibleName(listBox, loc["WhatsNew_AllVersionsHeading"]);
         var tv = Gtk.TextView.New();
         tv.SetEditable(false);
         tv.SetWrapMode(Gtk.WrapMode.Word);
         tv.SetSizeRequest(-1, 240);
         GtkAccessibility.SetAccessibleName(tv, loc["Nav_WhatsNew"]);
-        if (items.Count > 0)
-            tv.GetBuffer().SetText(items[0].CopyableText, -1);
+
+        var viewAllBtn = Gtk.Button.NewWithLabel(loc["WhatsNew_Btn_ViewAllShort"]);
+        GtkAccessibility.SetAccessibleName(viewAllBtn, loc["WhatsNew_Btn_ViewAllShort"]);
+
+        void RefreshWhatsNew()
+        {
+            while (listBox.GetFirstChild() is Gtk.Widget child) listBox.Remove(child);
+            currentItems = _services.VersionHistory.BuildDisplayList(loc, currentFilter, searchQuery, latestOnly: !showAllHistory && string.IsNullOrWhiteSpace(searchQuery));
+            var allMatching = _services.VersionHistory.BuildDisplayList(loc, currentFilter, searchQuery);
+            viewAllBtn.SetLabel(showAllHistory
+                ? loc["WhatsNew_Btn_HideOlder"]
+                : $"{loc["WhatsNew_Btn_ViewAllShort"]} ({allMatching.Count})");
+
+            foreach (var item in currentItems)
+            {
+                var row = Gtk.ListBoxRow.New();
+                row.SetChild(GtkBuilders.CreateLabel(item.ListDisplayTitle, wrap: true));
+                GtkAccessibility.SetAccessibleName(row, item.AccessibleLabel);
+                listBox.Append(row);
+            }
+            tv.GetBuffer().SetText(currentItems.Count > 0 ? currentItems[0].CopyableText : loc["Status_NoResults"], -1);
+        }
+
+        listBox.OnRowSelected += (_, args) =>
+        {
+            if (args.Row is null) return;
+            var idx = args.Row.GetIndex();
+            if (idx >= 0 && idx < currentItems.Count)
+            {
+                tv.GetBuffer().SetText(currentItems[idx].CopyableText, -1);
+                SetStatus(currentItems[idx].AccessibleLabel);
+            }
+        };
+
+        var filterRow = GtkBuilders.CreateHBox(6);
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_All"], () => { currentFilter = VersionPlatformFilter.All; RefreshWhatsNew(); SetStatus(loc["WhatsNew_Filter_All"]); }));
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Windows"], () => { currentFilter = VersionPlatformFilter.Windows; RefreshWhatsNew(); SetStatus(loc["WhatsNew_Filter_Windows"]); }));
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Android"], () => { currentFilter = VersionPlatformFilter.Android; RefreshWhatsNew(); SetStatus(loc["WhatsNew_Filter_Android"]); }));
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Linux"], () => { currentFilter = VersionPlatformFilter.Linux; RefreshWhatsNew(); SetStatus(loc["WhatsNew_Filter_Linux"]); }));
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Shared"], () => { currentFilter = VersionPlatformFilter.Shared; RefreshWhatsNew(); SetStatus(loc["WhatsNew_Filter_Shared"]); }));
+        var search = Gtk.SearchEntry.New();
+        search.SetPlaceholderText(loc["Search_Placeholder"]);
+        search.SetHexpand(true);
+        GtkAccessibility.SetAccessibleName(search, loc["Search_Placeholder"]);
+        search.OnSearchChanged += (_, _) => { searchQuery = search.GetText(); RefreshWhatsNew(); };
+        filterRow.Append(search);
+        box.Append(filterRow);
 
         var row = GtkBuilders.CreateHBox(8);
-        row.Append(GtkBuilders.CreateButton($"Open Full {loc["Nav_WhatsNew"]} Window", () => AppDialogs.ShowWhatsNewDialog(_owner, _services), cssClass: "dwr-primary-btn"));
-        row.Append(GtkBuilders.CreateButton("Copy Latest Release Notes", () =>
+        viewAllBtn.AddCssClass("dwr-primary-btn");
+        viewAllBtn.OnClicked += (_, _) =>
         {
-            if (items.Count > 0)
+            showAllHistory = !showAllHistory;
+            RefreshWhatsNew();
+            SetStatus(showAllHistory ? $"Showing all {currentItems.Count} releases." : "Showing latest release.");
+        };
+        row.Append(viewAllBtn);
+        row.Append(GtkBuilders.CreateButton(loc["WhatsNew_Btn_CopyCurrent"], () =>
+        {
+            var sel = listBox.GetSelectedRow()?.GetIndex() ?? 0;
+            var target = (sel >= 0 && sel < currentItems.Count) ? currentItems[sel] : currentItems.FirstOrDefault();
+            if (target is not null)
             {
-                GtkBuilders.CopyToClipboard(_owner, items[0].CopyableText);
-                SetStatus("Release notes copied.");
+                GtkBuilders.CopyToClipboard(_owner, target.CopyableText);
+                SetStatus(loc["WhatsNew_Msg_Copied"]);
             }
         }));
+        row.Append(GtkBuilders.CreateButton(loc["WhatsNew_Btn_CopyAll"], () =>
+        {
+            GtkBuilders.CopyToClipboard(_owner, _services.VersionHistory.FormatAllVersionsForCopy(loc, currentFilter));
+            SetStatus(loc["WhatsNew_Msg_Copied"]);
+        }));
+        row.Append(GtkBuilders.CreateButton($"Open Full {loc["Nav_WhatsNew"]} Window", () => AppDialogs.ShowWhatsNewDialog(_owner, _services)));
         box.Append(row);
+
+        var listScroll = GtkBuilders.WrapInScroll(listBox);
+        listScroll.SetSizeRequest(-1, 150);
+        box.Append(listScroll);
         box.Append(GtkBuilders.WrapInScroll(tv));
 
         var v464 = GtkBuilders.CreateCardSection(loc["Set464_SectionHeading"]);
         v464.Append(GtkBuilders.CreateCheck(loc["Set464_Wn_ShowAfterUpd"], _draft.ShowWhatsNewAfterUpdate, v => _draft.ShowWhatsNewAfterUpdate = v));
         v464.Append(GtkBuilders.CreateCheck(loc["Set464_Wn_UnifiedDefault"], _draft.ShowUnifiedChangelogByDefault, v => _draft.ShowUnifiedChangelogByDefault = v));
         v464.Append(GtkBuilders.CreateCheck(loc["Set464_Wn_AutoExpand"], _draft.AutoExpandLatestRelease, v => _draft.AutoExpandLatestRelease = v));
+        var v464Btns = GtkBuilders.CreateHBox(8);
+        v464Btns.Append(GtkBuilders.CreateButton("Open GitHub Releases", () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialLatestReleasePageUrl, _services.Log)));
+        v464Btns.Append(GtkBuilders.CreateButton("Reset Filters", () =>
+        {
+            currentFilter = VersionPlatformFilter.All;
+            searchQuery = string.Empty;
+            showAllHistory = false;
+            search.SetText(string.Empty);
+            RefreshWhatsNew();
+            SetStatus("What's New reset to latest release.");
+        }));
+        v464.Append(v464Btns);
         box.Append(v464);
 
+        RefreshWhatsNew();
         return box;
     }
 
-    // 14. DOWNLOAD & UPDATE STATISTICS (LINUX, WINDOWS, ANDROID SEPARATELY!)
+    // 14. DOWNLOAD & UPDATE STATISTICS (UNIFIED WINDOWS, ANDROID & LINUX — 14/30)
     private Gtk.Widget BuildTab14DownloadStats()
     {
         var loc = _services.Localization;
         var box = GtkBuilders.CreateVBox(8, 12);
         box.Append(GtkBuilders.CreateHeading($"14. {loc["Settings_Cat_DownloadStats"]}"));
-        box.Append(GtkBuilders.CreateLabel("Tracks GitHub Release asset downloads SEPARATELY for Linux, Windows, and Android. Note: GitHub counts file downloads, not unique users.", muted: true));
 
-        var tv = Gtk.TextView.New();
-        tv.SetEditable(false);
-        tv.SetWrapMode(Gtk.WrapMode.Word);
-        tv.SetSizeRequest(-1, 240);
-        GtkAccessibility.SetAccessibleName(tv, loc["Settings_Cat_DownloadStats"]);
+        var lastRefreshedLbl = GtkBuilders.CreateLabel($"{loc["Stats_LastRefreshedLabel"]}: {loc["Stats_NeverRefreshed"]}", muted: true);
+        var statsStatusLbl = GtkBuilders.CreateLabel(string.Empty, muted: true);
+
+        // Structured accessible summary cards matching Windows & Android
+        var overallCard = GtkBuilders.CreateCardSection(loc["Stats_Section_Overall"]);
+        var overallWinLbl = GtkBuilders.CreateLabel($"{loc["Stats_TotalWindowsLabel"]}: —");
+        var overallAndLbl = GtkBuilders.CreateLabel($"{loc["Stats_TotalAndroidLabel"]}: —");
+        var overallLinLbl = GtkBuilders.CreateLabel($"{loc["Stats_TotalLinuxLabel"]}: —");
+        var overallCombLbl = GtkBuilders.CreateLabel($"{loc["Stats_TotalCombinedLabel"]}: —");
+        overallCard.Append(overallWinLbl);
+        overallCard.Append(overallAndLbl);
+        overallCard.Append(overallLinLbl);
+        overallCard.Append(overallCombLbl);
+
+        var winCard = GtkBuilders.CreateCardSection(loc["Stats_Section_Windows"]);
+        var winDetailsLbl = GtkBuilders.CreateLabel("—", wrap: true);
+        winDetailsLbl.SetSelectable(true);
+        winCard.Append(winDetailsLbl);
+
+        var andCard = GtkBuilders.CreateCardSection(loc["Stats_Section_Android"]);
+        var andDetailsLbl = GtkBuilders.CreateLabel("—", wrap: true);
+        andDetailsLbl.SetSelectable(true);
+        andCard.Append(andDetailsLbl);
+
+        var linCard = GtkBuilders.CreateCardSection(loc["Stats_Section_Linux"]);
+        var linDetailsLbl = GtkBuilders.CreateLabel("—", wrap: true);
+        linDetailsLbl.SetSelectable(true);
+        linCard.Append(linDetailsLbl);
+
+        var cmpCard = GtkBuilders.CreateCardSection(loc["Stats_Section_UpdatesComparison"]);
+        var updatesDetailLbl = GtkBuilders.CreateLabel("—", wrap: true);
+        var cmpView = Gtk.TextView.New();
+        cmpView.SetEditable(false);
+        cmpView.SetWrapMode(Gtk.WrapMode.Word);
+        cmpView.SetSizeRequest(-1, 150);
+        GtkAccessibility.SetAccessibleName(cmpView, loc["Stats_Section_UpdatesComparison"]);
+        cmpCard.Append(updatesDetailLbl);
+        cmpCard.Append(GtkBuilders.WrapInScroll(cmpView));
+
+        var histCard = GtkBuilders.CreateCardSection(loc["Stats_Section_ReleaseHistory"]);
+        var histView = Gtk.TextView.New();
+        histView.SetEditable(false);
+        histView.SetWrapMode(Gtk.WrapMode.Word);
+        histView.SetSizeRequest(-1, 180);
+        GtkAccessibility.SetAccessibleName(histView, loc["Stats_Section_ReleaseHistory"]);
+        histCard.Append(GtkBuilders.WrapInScroll(histView));
+
+        var accCard = GtkBuilders.CreateCardSection(loc["Stats_AccuracyHeading"]);
+        var accLbl = GtkBuilders.CreateLabel(loc["Stats_AccuracyDisclaimer"], wrap: true, muted: true);
+        accLbl.SetSelectable(true);
+        accCard.Append(accLbl);
 
         DownloadStatisticsSnapshot? lastSnap = null;
 
+        void RenderSnapshot(DownloadStatisticsSnapshot s)
+        {
+            var refreshed = s.FetchedAtUtc.ToLocalTime().ToString("dd.MM.yyyy. HH:mm", CultureInfo.InvariantCulture);
+            lastRefreshedLbl.SetText($"{loc["Stats_LastRefreshedLabel"]}: {refreshed}");
+            overallWinLbl.SetText($"{loc["Stats_TotalWindowsLabel"]}: {s.TotalWindowsDownloads:N0}");
+            overallAndLbl.SetText($"{loc["Stats_TotalAndroidLabel"]}: {s.TotalAndroidDownloads:N0}");
+            overallLinLbl.SetText($"{loc["Stats_TotalLinuxLabel"]}: {s.TotalLinuxDownloads:N0}");
+            overallCombLbl.SetText($"{loc["Stats_TotalCombinedLabel"]}: {s.TotalCombinedDownloads:N0}");
+
+            winDetailsLbl.SetText(
+                $"{loc["Stats_TotalWindowsLabel"]}: {s.TotalWindowsDownloads:N0}\n" +
+                $"{loc["Stats_WinSetupLabel"]}: {s.WindowsSetupDownloads:N0}\n" +
+                $"{loc["Stats_WinPortableLabel"]}: {s.WindowsPortableDownloads:N0}\n" +
+                $"{loc["Stats_WinUpdateZipLabel"]}: {s.WindowsUpdateZipDownloads:N0}\n" +
+                $"{loc["Stats_LatestVersionLabel"]}: v{s.LatestWindowsVersion} ({s.LatestWindowsDate}): {s.LatestWindowsDownloads:N0}");
+
+            andDetailsLbl.SetText(
+                $"{loc["Stats_TotalAndroidLabel"]}: {s.TotalAndroidDownloads:N0}\n" +
+                $"{loc["Stats_AndroidApkLabel"]}: {s.AndroidApkDownloads:N0}\n" +
+                $"{loc["Stats_LatestVersionLabel"]}: v{s.LatestAndroidVersion} ({s.LatestAndroidDate}): {s.LatestAndroidDownloads:N0}");
+
+            linDetailsLbl.SetText(
+                $"{loc["Stats_TotalLinuxLabel"]}: {s.TotalLinuxDownloads:N0}\n" +
+                $"{loc["Stats_LinuxDebLabel"]}: {s.LinuxDebDownloads:N0}\n" +
+                $"{loc["Stats_LinuxAppImageLabel"]}: {s.LinuxAppImageDownloads:N0}\n" +
+                $"{loc["Stats_LinuxPortableLabel"]}: {s.LinuxPortableDownloads:N0}\n" +
+                $"{loc["Stats_LatestVersionLabel"]}: v{s.LatestLinuxVersion} ({s.LatestLinuxDate}): {s.LatestLinuxDownloads:N0}");
+
+            updatesDetailLbl.SetText(
+                $"{loc.Format("Stats_UpdatesWindowsDetail", s.WindowsUpdateZipDownloads, s.WindowsUpdateReleasesDownloads)}\n" +
+                $"{loc.Format("Stats_UpdatesAndroidDetail", s.AndroidUpdateReleasesDownloads)}\n" +
+                $"{loc.Format("Stats_UpdatesLinuxDetail", s.LinuxUpdateReleasesDownloads)}");
+
+            var cmpSb = new StringBuilder();
+            foreach (var row in s.VersionComparisons)
+                cmpSb.AppendLine(row.AccessibleLabel);
+            cmpView.GetBuffer().SetText(cmpSb.ToString().Trim(), -1);
+
+            var histSb = new StringBuilder();
+            foreach (var rel in s.AllReleasesHistory)
+                histSb.AppendLine($"v{rel.Version} · {rel.Platform} · {rel.PublishedDateDisplay} · {rel.TotalPackageDownloads:N0} ({rel.FileTypesSummary})");
+            histView.GetBuffer().SetText(histSb.ToString().Trim(), -1);
+        }
+
         async Task RefreshStatsAsync(bool force)
         {
-            GtkBuilders.RunOnMainThread(() => tv.GetBuffer().SetText("Loading GitHub Release download statistics for Linux, Windows, and Android...", -1));
+            GtkBuilders.RunOnMainThread(() => statsStatusLbl.SetText(loc["Stats_Loading"]));
             var res = await _services.DownloadStats.LoadStatisticsAsync(forceRefresh: force, includePrereleases: _draft.IncludePrereleasesInStats);
             GtkBuilders.RunOnMainThread(() =>
             {
                 if (res.Snapshot is not null)
                 {
                     lastSnap = res.Snapshot;
-                    tv.GetBuffer().SetText(GitHubDownloadStatsService.FormatPlainTextSummary(res.Snapshot), -1);
-                    SetStatus($"Stats loaded: Linux {res.Snapshot.TotalLinuxDownloads:N0}, Windows {res.Snapshot.TotalWindowsDownloads:N0}, Android {res.Snapshot.TotalAndroidDownloads:N0}");
+                    RenderSnapshot(res.Snapshot);
+                    var msg = $"Windows: {res.Snapshot.TotalWindowsDownloads:N0}, Android: {res.Snapshot.TotalAndroidDownloads:N0}, Linux: {res.Snapshot.TotalLinuxDownloads:N0}, Total: {res.Snapshot.TotalCombinedDownloads:N0}";
+                    statsStatusLbl.SetText(msg);
+                    SetStatus(msg);
                 }
                 else
                 {
-                    tv.GetBuffer().SetText($"Could not load live GitHub stats: {res.WarningMessage}", -1);
+                    statsStatusLbl.SetText($"{loc["Stats_UnavailableNoCache"]} ({res.WarningMessage})");
                 }
             });
         }
 
         var btnRow = GtkBuilders.CreateHBox(8);
-        btnRow.Append(GtkBuilders.CreateButton("Refresh GitHub Download Stats", () => _ = RefreshStatsAsync(true), cssClass: "dwr-primary-btn"));
-        btnRow.Append(GtkBuilders.CreateButton("Copy Summary", () =>
+        btnRow.Append(GtkBuilders.CreateButton(loc["Stats_Btn_Refresh"], () => _ = RefreshStatsAsync(true), cssClass: "dwr-primary-btn"));
+        btnRow.Append(GtkBuilders.CreateButton(loc["Stats_Btn_CopySummary"], () =>
         {
             if (lastSnap is not null)
             {
@@ -703,22 +914,45 @@ public sealed class SettingsTabs1To15
                 SetStatus("Download statistics summary copied.");
             }
         }));
-        btnRow.Append(GtkBuilders.CreateButton("Export CSV", () =>
+        btnRow.Append(GtkBuilders.CreateButton(loc["Stats_Btn_CopyCsv"], () =>
         {
             if (lastSnap is not null)
             {
+                var csv = GitHubDownloadStatsService.ExportCsv(lastSnap);
+                GtkBuilders.CopyToClipboard(_owner, csv);
                 var path = Path.Combine(_services.Paths.DataDirectory, $"download_stats_{DateTime.Now:yyyyMMdd_HHmm}.csv");
-                File.WriteAllText(path, GitHubDownloadStatsService.ExportCsv(lastSnap), Encoding.UTF8);
-                SetStatus($"Exported CSV to {path}");
+                File.WriteAllText(path, csv, Encoding.UTF8);
+                SetStatus($"CSV copied and exported to {path}");
             }
         }));
         box.Append(btnRow);
-        box.Append(GtkBuilders.WrapInScroll(tv));
+        box.Append(lastRefreshedLbl);
+        box.Append(statsStatusLbl);
+        box.Append(overallCard);
+        box.Append(winCard);
+        box.Append(andCard);
+        box.Append(linCard);
+        box.Append(cmpCard);
+        box.Append(histCard);
+        box.Append(accCard);
 
         var v464 = GtkBuilders.CreateCardSection(loc["Set464_SectionHeading"]);
         v464.Append(GtkBuilders.CreateCheck(loc["Set464_Stat_AutoLoad"], _draft.AutoLoadDownloadStats, v => _draft.AutoLoadDownloadStats = v));
         v464.Append(GtkBuilders.CreateCheck(loc["Set464_Stat_IncludePre"], _draft.IncludePrereleasesInStats, v => _draft.IncludePrereleasesInStats = v));
         v464.Append(GtkBuilders.CreateCheck(loc["Set464_Stat_CombinedFirst"], _draft.ShowCombinedPlatformStatsFirst, v => _draft.ShowCombinedPlatformStatsFirst = v));
+        var v464Btns = GtkBuilders.CreateHBox(8);
+        v464Btns.Append(GtkBuilders.CreateButton("Open GitHub Releases", () =>
+            LicenseContentProvider.TryOpenExternalUri(UpdateService.OfficialLatestReleasePageUrl, _services.Log)));
+        v464Btns.Append(GtkBuilders.CreateButton(loc["Set464_Stats_BtnCopyBreakdown"], () =>
+        {
+            var txt = $"Dare World Radio {LicenseContentProvider.AppVersion}\n" +
+                      $"Windows: {UpdateService.OfficialWindowsLatestReleasePageUrl}\n" +
+                      $"Android: {UpdateService.OfficialAndroidLatestReleasePageUrl}\n" +
+                      $"Linux: {UpdateService.OfficialLatestReleasePageUrl}";
+            GtkBuilders.CopyToClipboard(_owner, txt);
+            SetStatus(loc["Set464_Stats_BreakdownCopied"]);
+        }));
+        v464.Append(v464Btns);
         box.Append(v464);
 
         if (_draft.AutoLoadDownloadStats)
