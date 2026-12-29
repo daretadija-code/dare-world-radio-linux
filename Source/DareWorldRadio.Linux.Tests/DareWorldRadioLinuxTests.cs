@@ -32,7 +32,7 @@ public sealed class DareWorldRadioLinuxTests
     [Fact]
     public void IdentityAndVersion_Match466Requirements()
     {
-        Assert.Equal("4.6.7", LicenseContentProvider.AppVersion);
+        Assert.Equal("4.7.0", LicenseContentProvider.AppVersion);
         Assert.Equal("2026-12-29", LicenseContentProvider.ReleaseDateIso);
         var enLicense = LicenseContentProvider.GetLicenseText("en");
         Assert.Contains("Darko Tadić", enLicense);
@@ -161,18 +161,18 @@ public sealed class DareWorldRadioLinuxTests
 
             var vh = new VersionHistoryService(log);
             Assert.NotNull(vh.LatestRelease);
-            Assert.Equal("4.6.7", vh.LatestRelease!.Version);
+            Assert.Equal("4.7.0", vh.LatestRelease!.Version);
             Assert.Contains("windows", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
             Assert.Contains("android", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
             Assert.Contains("linux", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
-            Assert.True(vh.Releases.Count >= 50, "Complete release history must be present");
+            Assert.True(vh.Releases.Count >= 55, "Complete release history must be present");
 
             var linuxListEn = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
-            Assert.True(linuxListEn.Count >= 2);
-            Assert.Equal("4.6.7", linuxListEn[0].Version);
+            Assert.True(linuxListEn.Count >= 4);
+            Assert.Equal("4.7.0", linuxListEn[0].Version);
 
             var allCopy = vh.FormatAllVersionsForCopy(loc, VersionPlatformFilter.All);
-            Assert.Contains("4.6.7", allCopy);
+            Assert.Contains("4.7.0", allCopy);
             Assert.Contains("4.6.5", allCopy);
 
             loc.SetLanguage("sr-Latn");
@@ -413,7 +413,7 @@ public sealed class DareWorldRadioLinuxTests
                 Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlCopied"]));
                 Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlCopiedGeneric"]));
                 Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlUnavailable"]));
-                Assert.Contains("4.6.7", loc["App_Version"]);
+                Assert.Contains("4.7.0", loc["App_Version"]);
             }
 
             loc.SetLanguage("sr-Latn");
@@ -421,6 +421,69 @@ public sealed class DareWorldRadioLinuxTests
 
             loc.SetLanguage("sr-Cyrl");
             Assert.Equal("Копирај URL адресу", loc["Btn_CopyUrl"]);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
+    }
+
+    [Fact]
+    public void Version470_WhatsNewPerSectionCopy_IsAlignedWithWindowsAndAndroid()
+    {
+        var root = FindRepoRoot();
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_470_wn_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new AppPaths(tmpDir);
+            var log = new LogService(paths);
+            var loc = new LocalizationService(paths, log, Path.Combine(root, "Localization"));
+            loc.SetLanguage("sr-Latn");
+
+            var vh = new VersionHistoryService(log);
+            var list = vh.BuildDisplayList(loc, VersionPlatformFilter.All);
+            Assert.NotEmpty(list);
+            var latest = list[0];
+            Assert.Equal("4.7.0", latest.Version);
+            Assert.NotEmpty(latest.Sections);
+
+            // Bucketing parity: improved maps to changed (matching Windows & Android)
+            Assert.Equal("added", VersionHistoryService.NormalizeToFourSectionBucket("added"));
+            Assert.Equal("fixed", VersionHistoryService.NormalizeToFourSectionBucket("fixed"));
+            Assert.Equal("changed", VersionHistoryService.NormalizeToFourSectionBucket("improved"));
+            Assert.Equal("changed", VersionHistoryService.NormalizeToFourSectionBucket("changed"));
+            Assert.Equal("changed", VersionHistoryService.NormalizeToFourSectionBucket("optimizations"));
+            Assert.Equal("removed", VersionHistoryService.NormalizeToFourSectionBucket("removed"));
+
+            var addedSec = Assert.Single(latest.Sections, s => s.SectionKey == "added");
+            Assert.Equal("Šta je novo", addedSec.Heading);
+            Assert.Equal("Kopiraj", addedSec.CopyButtonText);
+            Assert.Contains("4.7.0", addedSec.CopyButtonAccessibleName);
+            Assert.Contains("Dare World Radio 4.7.0", addedSec.CopyText);
+            Assert.Equal(latest.CopyAddedSectionText, addedSec.CopyText);
+
+            var v230 = Assert.Single(list, i => i.Version == "2.3.0");
+            Assert.True(v230.HasRemovedSection);
+            var removedSec = Assert.Single(v230.Sections, s => s.SectionKey == "removed");
+            Assert.Equal("Šta je uklonjeno", removedSec.Heading);
+            Assert.Equal("Kopiraj", removedSec.CopyButtonText);
+
+            // Verify all 27 locales have 4.7.0 keys
+            foreach (var lang in LocalizationService.SupportedLanguages)
+            {
+                loc.SetLanguage(lang.Code);
+                Assert.False(string.IsNullOrWhiteSpace(loc["WhatsNew_Btn_Copy"]));
+                Assert.False(string.IsNullOrWhiteSpace(loc["WhatsNew_Btn_CopySectionRemoved"]));
+                Assert.False(string.IsNullOrWhiteSpace(loc["WhatsNew_Msg_SectionCopied"]));
+                Assert.Equal("4.7.0", loc["App_Version"]);
+            }
+
+            // Verify Tab 13 and AppDialogs wire PopulateWhatsNewDetailsBox
+            var tabsCs = File.ReadAllText(Path.Combine(root, "Source", "DareWorldRadio.Linux", "UI", "Tabs", "SettingsTabs1To15.cs"));
+            var dialogsCs = File.ReadAllText(Path.Combine(root, "Source", "DareWorldRadio.Linux", "UI", "Dialogs", "AppDialogs.cs"));
+            Assert.Contains("PopulateWhatsNewDetailsBox", tabsCs);
+            Assert.Contains("PopulateWhatsNewDetailsBox", dialogsCs);
+            Assert.Contains("CopyButtonAccessibleName", dialogsCs);
         }
         finally
         {

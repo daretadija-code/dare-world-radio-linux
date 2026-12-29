@@ -213,10 +213,89 @@ public static class AppDialogs
         win.Present();
     }
 
+    public static void PopulateWhatsNewDetailsBox(
+        Gtk.Box container,
+        Gtk.Widget clipboardOwner,
+        AppServices services,
+        VersionReleaseDisplayItem? item,
+        Action<string>? onStatus = null)
+    {
+        var loc = services.Localization;
+        while (container.GetFirstChild() is Gtk.Widget child)
+            container.Remove(child);
+
+        if (item is null)
+        {
+            container.Append(GtkBuilders.CreateLabel(loc["Status_NoResults"], wrap: true, muted: true));
+            return;
+        }
+
+        void Notify(string message)
+        {
+            onStatus?.Invoke(message);
+            services.Accessibility.Announce(message);
+        }
+
+        container.Append(GtkBuilders.CreateHeading(item.ListDisplayTitle));
+        if (!string.IsNullOrWhiteSpace(item.Title))
+            container.Append(GtkBuilders.CreateLabel(item.Title, wrap: true));
+        if (item.HasSummary)
+        {
+            var summaryLbl = GtkBuilders.CreateLabel(item.Summary, wrap: true);
+            summaryLbl.SetSelectable(true);
+            container.Append(summaryLbl);
+        }
+
+        var versionActionRow = GtkBuilders.CreateHBox(8);
+        var copyVersionBtn = Gtk.Button.NewWithLabel(loc["WhatsNew_Btn_CopyCurrent"]);
+        copyVersionBtn.SetFocusable(true);
+        var copyVerAccName = !string.IsNullOrWhiteSpace(item.CopyVersionAccessibleName)
+            ? item.CopyVersionAccessibleName
+            : $"{loc["WhatsNew_Btn_CopyCurrent"]} — Dare World Radio {item.Version}";
+        GtkAccessibility.SetNameAndTooltip(copyVersionBtn, copyVerAccName, copyVerAccName);
+        copyVersionBtn.OnClicked += (_, _) =>
+        {
+            GtkBuilders.CopyToClipboard(clipboardOwner, item.CopyableText);
+            Notify(loc["WhatsNew_Msg_Copied"]);
+        };
+        versionActionRow.Append(copyVersionBtn);
+        container.Append(versionActionRow);
+
+        foreach (var section in item.Sections)
+        {
+            var card = GtkBuilders.CreateVBox(6, 8);
+            card.AddCssClass("dwr-card");
+
+            var headerRow = GtkBuilders.CreateHBox(8);
+            var headingLbl = GtkBuilders.CreateHeading(section.Heading);
+            headingLbl.SetHexpand(true);
+            headerRow.Append(headingLbl);
+
+            var copySecBtn = Gtk.Button.NewWithLabel(section.CopyButtonText);
+            copySecBtn.SetFocusable(true);
+            GtkAccessibility.SetNameAndTooltip(copySecBtn, section.CopyButtonAccessibleName, section.CopyButtonAccessibleName);
+            var capturedSection = section;
+            copySecBtn.OnClicked += (_, _) =>
+            {
+                GtkBuilders.CopyToClipboard(clipboardOwner, capturedSection.CopyText);
+                Notify(capturedSection.CopiedAnnouncement);
+            };
+            headerRow.Append(copySecBtn);
+            card.Append(headerRow);
+
+            var bodyLbl = GtkBuilders.CreateLabel(section.BodyText, wrap: true);
+            bodyLbl.SetSelectable(true);
+            GtkAccessibility.SetAccessibleName(bodyLbl, section.SectionAccessibleName);
+            card.Append(bodyLbl);
+
+            container.Append(card);
+        }
+    }
+
     public static void ShowWhatsNewDialog(Gtk.Window parent, AppServices services)
     {
         var loc = services.Localization;
-        var win = CreateDialogShell(parent, $"{loc["Nav_WhatsNew"]} — {LicenseContentProvider.AppVersion}", 780, 600);
+        var win = CreateDialogShell(parent, $"{loc["Nav_WhatsNew"]} — {LicenseContentProvider.AppVersion}", 840, 640);
         var root = GtkBuilders.CreateVBox(10, 16);
 
         var currentFilter = VersionPlatformFilter.All;
@@ -226,11 +305,9 @@ public static class AppDialogs
 
         var filterRow = GtkBuilders.CreateHBox(6);
         var listBox = Gtk.ListBox.New();
-        GtkAccessibility.SetAccessibleName(listBox, loc["Nav_WhatsNew"]);
-        var detailsView = Gtk.TextView.New();
-        detailsView.SetEditable(false);
-        detailsView.SetWrapMode(Gtk.WrapMode.Word);
-        GtkAccessibility.SetAccessibleName(detailsView, loc["Nav_WhatsNew"]);
+        GtkAccessibility.SetAccessibleName(listBox, loc["WhatsNew_AllVersionsHeading"]);
+        var detailsBox = GtkBuilders.CreateVBox(8, 8);
+        GtkAccessibility.SetAccessibleName(detailsBox, loc["WhatsNew_DetailsRegionName"]);
 
         IReadOnlyList<VersionReleaseDisplayItem> currentItems = [];
 
@@ -245,7 +322,7 @@ public static class AppDialogs
                 GtkAccessibility.SetAccessibleName(row, item.AccessibleLabel);
                 listBox.Append(row);
             }
-            detailsView.GetBuffer().SetText(currentItems.Count > 0 ? currentItems[0].CopyableText : loc["Status_NoResults"], -1);
+            PopulateWhatsNewDetailsBox(detailsBox, win, services, currentItems.Count > 0 ? currentItems[0] : null);
         }
 
         listBox.OnRowSelected += (_, args) =>
@@ -254,15 +331,15 @@ public static class AppDialogs
             var idx = args.Row.GetIndex();
             if (idx >= 0 && idx < currentItems.Count)
             {
-                detailsView.GetBuffer().SetText(currentItems[idx].CopyableText, -1);
+                PopulateWhatsNewDetailsBox(detailsBox, win, services, currentItems[idx]);
                 services.Accessibility.Announce(currentItems[idx].AccessibleLabel);
             }
         };
 
-        filterRow.Append(GtkBuilders.CreateButton(loc["Filter_All"], () => { currentFilter = VersionPlatformFilter.All; RefreshList(); }));
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_All"], () => { currentFilter = VersionPlatformFilter.All; RefreshList(); }));
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Windows"], () => { currentFilter = VersionPlatformFilter.Windows; RefreshList(); }));
+        filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Android"], () => { currentFilter = VersionPlatformFilter.Android; RefreshList(); }));
         filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Linux"], () => { currentFilter = VersionPlatformFilter.Linux; RefreshList(); }));
-        filterRow.Append(GtkBuilders.CreateButton("Windows", () => { currentFilter = VersionPlatformFilter.Windows; RefreshList(); }));
-        filterRow.Append(GtkBuilders.CreateButton("Android", () => { currentFilter = VersionPlatformFilter.Android; RefreshList(); }));
         filterRow.Append(GtkBuilders.CreateButton(loc["WhatsNew_Filter_Shared"], () => { currentFilter = VersionPlatformFilter.Shared; RefreshList(); }));
 
         var search = Gtk.SearchEntry.New();
@@ -277,24 +354,24 @@ public static class AppDialogs
         paned.SetVexpand(true);
         paned.SetPosition(280);
         paned.SetStartChild(GtkBuilders.WrapInScroll(listBox));
-        paned.SetEndChild(GtkBuilders.WrapInScroll(detailsView));
+        paned.SetEndChild(GtkBuilders.WrapInScroll(detailsBox));
         root.Append(paned);
 
         var footer = GtkBuilders.CreateHBox(8);
         footer.SetHalign(Gtk.Align.End);
-        footer.Append(GtkBuilders.CreateButton(loc["WhatsNew_Btn_CopySelected"], () =>
+        footer.Append(GtkBuilders.CreateButton(loc["WhatsNew_Btn_CopyCurrent"], () =>
         {
             var sel = listBox.GetSelectedRow()?.GetIndex() ?? 0;
             if (sel >= 0 && sel < currentItems.Count)
             {
                 GtkBuilders.CopyToClipboard(win, currentItems[sel].CopyableText);
-                services.Accessibility.Announce(loc["Status_Copied"]);
+                services.Accessibility.Announce(loc["WhatsNew_Msg_Copied"]);
             }
         }));
         footer.Append(GtkBuilders.CreateButton(loc["WhatsNew_Btn_CopyAll"], () =>
         {
             GtkBuilders.CopyToClipboard(win, services.VersionHistory.FormatAllVersionsForCopy(loc, currentFilter));
-            services.Accessibility.Announce(loc["Status_Copied"]);
+            services.Accessibility.Announce(loc["WhatsNew_Msg_Copied"]);
         }));
         footer.Append(GtkBuilders.CreateButton(loc["Btn_Close"], () => win.Close(), cssClass: "dwr-primary-btn"));
         root.Append(footer);

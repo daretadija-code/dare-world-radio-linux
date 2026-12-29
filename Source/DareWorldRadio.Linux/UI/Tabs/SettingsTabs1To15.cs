@@ -670,14 +670,16 @@ public sealed class SettingsTabs1To15
 
         var listBox = Gtk.ListBox.New();
         GtkAccessibility.SetAccessibleName(listBox, loc["WhatsNew_AllVersionsHeading"]);
-        var tv = Gtk.TextView.New();
-        tv.SetEditable(false);
-        tv.SetWrapMode(Gtk.WrapMode.Word);
-        tv.SetSizeRequest(-1, 240);
-        GtkAccessibility.SetAccessibleName(tv, loc["Nav_WhatsNew"]);
+        var detailsContainer = GtkBuilders.CreateVBox(8, 8);
+        GtkAccessibility.SetAccessibleName(detailsContainer, loc["WhatsNew_DetailsRegionName"]);
 
         var viewAllBtn = Gtk.Button.NewWithLabel(loc["WhatsNew_Btn_ViewAllShort"]);
         GtkAccessibility.SetAccessibleName(viewAllBtn, loc["WhatsNew_Btn_ViewAllShort"]);
+
+        void RenderSelectedRelease(VersionReleaseDisplayItem? item)
+        {
+            AppDialogs.PopulateWhatsNewDetailsBox(detailsContainer, _owner, _services, item, SetStatus);
+        }
 
         void RefreshWhatsNew()
         {
@@ -695,7 +697,7 @@ public sealed class SettingsTabs1To15
                 GtkAccessibility.SetAccessibleName(row, item.AccessibleLabel);
                 listBox.Append(row);
             }
-            tv.GetBuffer().SetText(currentItems.Count > 0 ? currentItems[0].CopyableText : loc["Status_NoResults"], -1);
+            RenderSelectedRelease(currentItems.Count > 0 ? currentItems[0] : null);
         }
 
         listBox.OnRowSelected += (_, args) =>
@@ -704,7 +706,7 @@ public sealed class SettingsTabs1To15
             var idx = args.Row.GetIndex();
             if (idx >= 0 && idx < currentItems.Count)
             {
-                tv.GetBuffer().SetText(currentItems[idx].CopyableText, -1);
+                RenderSelectedRelease(currentItems[idx]);
                 SetStatus(currentItems[idx].AccessibleLabel);
             }
         };
@@ -753,7 +755,9 @@ public sealed class SettingsTabs1To15
         var listScroll = GtkBuilders.WrapInScroll(listBox);
         listScroll.SetSizeRequest(-1, 150);
         box.Append(listScroll);
-        box.Append(GtkBuilders.WrapInScroll(tv));
+        var detailsScroll = GtkBuilders.WrapInScroll(detailsContainer);
+        detailsScroll.SetSizeRequest(-1, 280);
+        box.Append(detailsScroll);
 
         var v464 = GtkBuilders.CreateCardSection(loc["Set464_SectionHeading"]);
         v464.Append(GtkBuilders.CreateCheck(loc["Set464_Wn_ShowAfterUpd"], _draft.ShowWhatsNewAfterUpdate, v => _draft.ShowWhatsNewAfterUpdate = v));

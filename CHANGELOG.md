@@ -1,5 +1,9 @@
 # Changelog — Dare World Radio Linux
 
+## [4.7.0] - 2026-12-29 (Final Planned 2026 Release - Windows, Android & Linux)
+- **What's New - Per-Section Copy Buttons**: Settings Tab 13 and the full What's New dialog now display every published version with structured sections (*What's New*, *What's Fixed*, *What's Changed*, *What's Removed*) and a dedicated **Copy** (*Kopiraj*) button next to each section.
+- **Full Orca / AT-SPI2 Accessibility**: Every per-section Copy button exposes a clear version-qualified accessible name and triggers spoken confirmation upon copying.
+- **Three-Platform Parity**: Aligned four-section bucketing, copy text formatting, all 27 localizations, and byte-identical ersion-history.json (55 releases) with Windows and Android 4.7.0.
 ## [4.6.7] - 2026-12-29
 
 ### Added & Improved

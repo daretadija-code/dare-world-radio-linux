@@ -1,9 +1,9 @@
 {
   "name": "Dare World Radio Linux",
-  "version": "4.6.7",
-  "assemblyVersion": "4.6.7.0",
+  "version": "4.7.0",
+  "assemblyVersion": "4.7.0.0",
   "releaseDate": "2026-12-29",
-  "releaseTag": "v4.6.7",
+  "releaseTag": "v4.7.0",
   "author": "Darko Tadić",
   "organization": "Dare Software",
   "license": "GPL-3.0-only",
