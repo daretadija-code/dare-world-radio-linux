@@ -87,8 +87,8 @@ jobs:
       - name: Build & Install-Test 64-bit DEB Package
         run: |
           chmod +x Installer/build-deb.sh
-          ./Installer/build-deb.sh 4.6.5 Release/publish-linux-x64 Release
-          sudo apt-get install -y ./Release/Dare-World-Radio-Linux-4.6.5-amd64.deb
+          ./Installer/build-deb.sh 4.6.6 Release/publish-linux-x64 Release
+          sudo apt-get install -y ./Release/Dare-World-Radio-Linux-4.6.6-amd64.deb
           dare-world-radio-linux --version
           dare-world-radio-linux --self-check
           sudo apt-get remove -y dare-world-radio-linux
@@ -96,7 +96,7 @@ jobs:
       - name: Build Portable Linux x64 Archive (.tar.gz)
         run: |
           chmod +x Portable/build-portable.sh
-          ./Portable/build-portable.sh 4.6.5 Release/publish-linux-x64 Release
+          ./Portable/build-portable.sh 4.6.6 Release/publish-linux-x64 Release
 
       - name: Build AppImage (.AppImage)
         run: |
@@ -104,14 +104,14 @@ jobs:
           chmod +x /tmp/appimagetool
           sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
           chmod +x AppImage/build-appimage.sh
-          ./AppImage/build-appimage.sh 4.6.5 Release/publish-linux-x64 Release
+          ./AppImage/build-appimage.sh 4.6.6 Release/publish-linux-x64 Release
 
       - name: Generate SHA256SUMS.txt and update-manifest.json
         run: |
           cd Release
-          DEB="Dare-World-Radio-Linux-4.6.5-amd64.deb"
-          APPIMG="Dare-World-Radio-Linux-4.6.5-x86_64.AppImage"
-          PORT="Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz"
+          DEB="Dare-World-Radio-Linux-4.6.6-amd64.deb"
+          APPIMG="Dare-World-Radio-Linux-4.6.6-x86_64.AppImage"
+          PORT="Dare-World-Radio-Linux-4.6.6-Portable-linux-x64.tar.gz"
           sha256sum "$DEB" "$APPIMG" "$PORT" > SHA256SUMS.txt
           DEB_SHA=$(sha256sum "$DEB" | awk '{print $1}')
           APPIMG_SHA=$(sha256sum "$APPIMG" | awk '{print $1}')
@@ -121,29 +121,29 @@ jobs:
           PORT_SZ=$(stat -c%s "$PORT")
           cat > update-manifest.json << EOF
           {
-            "version": "4.6.5",
-            "tag": "v4.6.5",
-            "name": "Dare World Radio Linux 4.6.5",
-            "releaseDate": "2026-12-28",
+            "version": "4.6.6",
+            "tag": "v4.6.6",
+            "name": "Dare World Radio Linux 4.6.6",
+            "releaseDate": "2026-12-29",
             "platform": "linux-x64",
-            "releaseUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/tag/v4.6.5",
-            "notes": "Dare World Radio Linux 4.6.5 - Native GTK 4 / Orca AT-SPI2, 85,002 offline stations, all 30 settings tabs, all 27 languages, independent recording, DEB/AppImage/Portable packages.",
+            "releaseUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/tag/v4.6.6",
+            "notes": "Dare World Radio Linux 4.6.6 - Full three-platform synchronization (Windows, Android, Linux) across Download Statistics, What's New, and Updates tabs with Orca/AT-SPI2 accessibility.",
             "packages": {
               "deb": {
                 "fileName": "${DEB}",
-                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/${DEB}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.6/${DEB}",
                 "sha256": "${DEB_SHA}",
                 "sizeBytes": ${DEB_SZ}
               },
               "appimage": {
                 "fileName": "${APPIMG}",
-                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/${APPIMG}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.6/${APPIMG}",
                 "sha256": "${APPIMG_SHA}",
                 "sizeBytes": ${APPIMG_SZ}
               },
               "portable": {
                 "fileName": "${PORT}",
-                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.5/${PORT}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.6.6/${PORT}",
                 "sha256": "${PORT_SHA}",
                 "sizeBytes": ${PORT_SZ}
               }
@@ -155,11 +155,11 @@ jobs:
       - name: Upload Verified Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: dare-world-radio-linux-4.6.5-packages
+          name: dare-world-radio-linux-4.6.6-packages
           path: |
-            Release/Dare-World-Radio-Linux-4.6.5-amd64.deb
-            Release/Dare-World-Radio-Linux-4.6.5-x86_64.AppImage
-            Release/Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz
+            Release/Dare-World-Radio-Linux-4.6.6-amd64.deb
+            Release/Dare-World-Radio-Linux-4.6.6-x86_64.AppImage
+            Release/Dare-World-Radio-Linux-4.6.6-Portable-linux-x64.tar.gz
             Release/SHA256SUMS.txt
             Release/update-manifest.json
 
@@ -168,15 +168,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v4.6.5"
+          TAG="v4.6.6"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
-              --title "Dare World Radio Linux 4.6.5" \
-              --notes-file Documentation/RELEASE_NOTES_4.6.5.md
+              --title "Dare World Radio Linux 4.6.6" \
+              --notes-file Documentation/RELEASE_NOTES_4.6.6.md
+          else
+            gh release edit "$TAG" \
+              --title "Dare World Radio Linux 4.6.6" \
+              --notes-file Documentation/RELEASE_NOTES_4.6.6.md
           fi
           gh release upload "$TAG" --clobber \
-            Release/Dare-World-Radio-Linux-4.6.5-amd64.deb \
-            Release/Dare-World-Radio-Linux-4.6.5-x86_64.AppImage \
-            Release/Dare-World-Radio-Linux-4.6.5-Portable-linux-x64.tar.gz \
+            Release/Dare-World-Radio-Linux-4.6.6-amd64.deb \
+            Release/Dare-World-Radio-Linux-4.6.6-x86_64.AppImage \
+            Release/Dare-World-Radio-Linux-4.6.6-Portable-linux-x64.tar.gz \
             Release/SHA256SUMS.txt \
             Release/update-manifest.json
