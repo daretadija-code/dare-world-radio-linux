@@ -15,6 +15,11 @@
   <url type="homepage">https://github.com/daretadija-code/dare-world-radio-linux</url>
   <url type="bugtracker">https://github.com/daretadija-code/dare-world-radio-linux/issues</url>
   <releases>
+    <release version="4.7.1" date="2026-12-31">
+      <description>
+        <p>Complete playback reliability release synchronized across Windows, Android, and Linux: fixed Next/Previous navigation in Favorites (including single-favorite seamless catalog transition with Orca / AT-SPI2 announcements), implemented reliable broken-stream auto-skip with dead-server detection and loop/offline guards, and added precise Linux packaging (.deb, .rpm, .AppImage, Portable .tar.gz, Arch PKGBUILD, and Flatpak manifest).</p>
+      </description>
+    </release>
     <release version="4.7.0" date="2026-12-29">
       <description>
         <p>Final 2026 three-platform release: unified per-section Copy buttons in What's New (What's New, What's Fixed, What's Changed, What's Removed) with full Orca / AT-SPI2 accessibility, aligned with Windows and Android 4.7.0.</p>

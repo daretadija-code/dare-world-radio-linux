@@ -1,0 +1,31 @@
+id: org.daresoftware.DareWorldRadioLinux
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: dare-world-radio-linux
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --talk-name=org.a11y.Bus
+  - --talk-name=org.freedesktop.Notifications
+  - --filesystem=xdg-music:create
+  - --filesystem=xdg-download:ro
+modules:
+  - name: dare-world-radio-linux
+    buildsystem: simple
+    build-commands:
+      - install -dm755 /app/lib/dare-world-radio-linux /app/bin /app/share/applications /app/share/metainfo /app/share/icons/hicolor/256x256/apps /app/share/licenses/dare-world-radio-linux
+      - cp -a publish-linux-x64/. /app/lib/dare-world-radio-linux/
+      - chmod 0755 /app/lib/dare-world-radio-linux/dare-world-radio-linux
+      - printf '#!/usr/bin/env bash\nexec /app/lib/dare-world-radio-linux/dare-world-radio-linux "$@"\n' > /app/bin/dare-world-radio-linux
+      - chmod 0755 /app/bin/dare-world-radio-linux
+      - install -Dm644 Installer/dare-world-radio-linux.desktop /app/share/applications/org.daresoftware.DareWorldRadioLinux.desktop
+      - install -Dm644 Installer/org.daresoftware.DareWorldRadioLinux.metainfo.xml /app/share/metainfo/org.daresoftware.DareWorldRadioLinux.metainfo.xml
+      - install -Dm644 Icons/dare-world-radio-linux.png /app/share/icons/hicolor/256x256/apps/org.daresoftware.DareWorldRadioLinux.png
+      - install -Dm644 LICENSE /app/share/licenses/dare-world-radio-linux/LICENSE
+    sources:
+      - type: dir
+        path: ..

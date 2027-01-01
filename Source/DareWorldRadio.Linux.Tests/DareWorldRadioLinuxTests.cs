@@ -32,8 +32,8 @@ public sealed class DareWorldRadioLinuxTests
     [Fact]
     public void IdentityAndVersion_Match466Requirements()
     {
-        Assert.Equal("4.7.0", LicenseContentProvider.AppVersion);
-        Assert.Equal("2026-12-29", LicenseContentProvider.ReleaseDateIso);
+        Assert.Equal("4.7.1", LicenseContentProvider.AppVersion);
+        Assert.Equal("2026-12-31", LicenseContentProvider.ReleaseDateIso);
         var enLicense = LicenseContentProvider.GetLicenseText("en");
         Assert.Contains("Darko Tadić", enLicense);
         Assert.Contains("GPL-3.0-only", enLicense);
@@ -161,7 +161,7 @@ public sealed class DareWorldRadioLinuxTests
 
             var vh = new VersionHistoryService(log);
             Assert.NotNull(vh.LatestRelease);
-            Assert.Equal("4.7.0", vh.LatestRelease!.Version);
+            Assert.Equal("4.7.1", vh.LatestRelease!.Version);
             Assert.Contains("windows", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
             Assert.Contains("android", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
             Assert.Contains("linux", vh.LatestRelease.Platforms, StringComparer.OrdinalIgnoreCase);
@@ -169,7 +169,7 @@ public sealed class DareWorldRadioLinuxTests
 
             var linuxListEn = vh.BuildDisplayList(loc, VersionPlatformFilter.Linux);
             Assert.True(linuxListEn.Count >= 4);
-            Assert.Equal("4.7.0", linuxListEn[0].Version);
+            Assert.Equal("4.7.1", linuxListEn[0].Version);
 
             var allCopy = vh.FormatAllVersionsForCopy(loc, VersionPlatformFilter.All);
             Assert.Contains("4.7.0", allCopy);
@@ -413,7 +413,7 @@ public sealed class DareWorldRadioLinuxTests
                 Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlCopied"]));
                 Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlCopiedGeneric"]));
                 Assert.False(string.IsNullOrWhiteSpace(loc["Msg_StreamUrlUnavailable"]));
-                Assert.Contains("4.7.0", loc["App_Version"]);
+                Assert.Contains("4.7.1", loc["App_Version"]);
             }
 
             loc.SetLanguage("sr-Latn");
@@ -443,9 +443,8 @@ public sealed class DareWorldRadioLinuxTests
             var vh = new VersionHistoryService(log);
             var list = vh.BuildDisplayList(loc, VersionPlatformFilter.All);
             Assert.NotEmpty(list);
-            var latest = list[0];
-            Assert.Equal("4.7.0", latest.Version);
-            Assert.NotEmpty(latest.Sections);
+            var v470 = Assert.Single(list, i => i.Version == "4.7.0");
+            Assert.NotEmpty(v470.Sections);
 
             // Bucketing parity: improved maps to changed (matching Windows & Android)
             Assert.Equal("added", VersionHistoryService.NormalizeToFourSectionBucket("added"));
@@ -455,12 +454,12 @@ public sealed class DareWorldRadioLinuxTests
             Assert.Equal("changed", VersionHistoryService.NormalizeToFourSectionBucket("optimizations"));
             Assert.Equal("removed", VersionHistoryService.NormalizeToFourSectionBucket("removed"));
 
-            var addedSec = Assert.Single(latest.Sections, s => s.SectionKey == "added");
+            var addedSec = Assert.Single(v470.Sections, s => s.SectionKey == "added");
             Assert.Equal("Šta je novo", addedSec.Heading);
             Assert.Equal("Kopiraj", addedSec.CopyButtonText);
             Assert.Contains("4.7.0", addedSec.CopyButtonAccessibleName);
             Assert.Contains("Dare World Radio 4.7.0", addedSec.CopyText);
-            Assert.Equal(latest.CopyAddedSectionText, addedSec.CopyText);
+            Assert.Equal(v470.CopyAddedSectionText, addedSec.CopyText);
 
             var v230 = Assert.Single(list, i => i.Version == "2.3.0");
             Assert.True(v230.HasRemovedSection);
@@ -468,14 +467,14 @@ public sealed class DareWorldRadioLinuxTests
             Assert.Equal("Šta je uklonjeno", removedSec.Heading);
             Assert.Equal("Kopiraj", removedSec.CopyButtonText);
 
-            // Verify all 27 locales have 4.7.0 keys
+            // Verify all 27 locales have 4.7.0 keys and current App_Version 4.7.1
             foreach (var lang in LocalizationService.SupportedLanguages)
             {
                 loc.SetLanguage(lang.Code);
                 Assert.False(string.IsNullOrWhiteSpace(loc["WhatsNew_Btn_Copy"]));
                 Assert.False(string.IsNullOrWhiteSpace(loc["WhatsNew_Btn_CopySectionRemoved"]));
                 Assert.False(string.IsNullOrWhiteSpace(loc["WhatsNew_Msg_SectionCopied"]));
-                Assert.Equal("4.7.0", loc["App_Version"]);
+                Assert.Equal("4.7.1", loc["App_Version"]);
             }
 
             // Verify Tab 13 and AppDialogs wire PopulateWhatsNewDetailsBox
@@ -484,6 +483,103 @@ public sealed class DareWorldRadioLinuxTests
             Assert.Contains("PopulateWhatsNewDetailsBox", tabsCs);
             Assert.Contains("PopulateWhatsNewDetailsBox", dialogsCs);
             Assert.Contains("CopyButtonAccessibleName", dialogsCs);
+        }
+        finally
+        {
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+        }
+    }
+
+    [Fact]
+    public void Version471_SingleFavoriteAndAutoSkip_WorkIdenticallyToWindowsAndAndroid()
+    {
+        static RadioStation Mk(string uuid, string name, string url) => new()
+        {
+            StationUuid = uuid,
+            Name = name,
+            Url = url,
+            UrlResolved = url,
+            Country = "Bosnia and Herzegovina",
+            LastCheckOk = true
+        };
+
+        var avaz = Mk("fav-avaz", "AVAZ Radio", "https://stream.avaz.ba/live");
+        var cat1 = Mk("cat-1", "Radio Beograd 1", "https://stream.rts.rs/rb1");
+        var cat2 = Mk("cat-2", "BN Radio", "https://stream.radiobn.net/live");
+        var catalog = new List<RadioStation> { avaz, cat1, cat2 };
+
+        // Single favorite Next transitions to catalog instead of staying stuck on AVAZ Radio
+        var step1 = PlaybackQueueNavigator.ResolveAdjacentStation(
+            step: +1, currentStation: avaz, selectedStation: avaz,
+            isPlayingFavoritesQueue: true, isInFavoritesSection: true,
+            allFavorites: [avaz], activePlaybackQueue: [avaz],
+            sectionList: [avaz], catalogFallback: catalog);
+        Assert.Equal("cat-1", step1.TargetStation?.StationUuid);
+        Assert.True(step1.SwitchedFromSingleFavoriteToCatalog);
+        Assert.False(step1.IsFavoritesQueue);
+
+        // Second Next stays in catalog and advances to cat-2
+        var step2 = PlaybackQueueNavigator.ResolveAdjacentStation(
+            step: +1, currentStation: step1.TargetStation, selectedStation: step1.TargetStation,
+            isPlayingFavoritesQueue: step1.IsFavoritesQueue, isInFavoritesSection: true,
+            allFavorites: [avaz], activePlaybackQueue: step1.UpdatedQueue,
+            sectionList: [avaz], catalogFallback: catalog);
+        Assert.Equal("cat-2", step2.TargetStation?.StationUuid);
+
+        // AutoSkipCoordinator: offline, non-skippable error, catalog fallback, loop limit, reset
+        var coord = new AutoSkipCoordinator(maxConsecutiveSkips: 2);
+        Assert.Equal(AutoSkipDecision.Disabled, coord.TryBeginAutoSkip(false, true, "Err_StreamUnavailable", avaz));
+        Assert.Equal(AutoSkipDecision.Offline, coord.TryBeginAutoSkip(true, false, "Err_StreamUnavailable", avaz));
+        Assert.Equal(AutoSkipDecision.NonSkippableError, coord.TryBeginAutoSkip(true, true, "Err_NoInternet", avaz));
+        Assert.Equal(AutoSkipDecision.Proceed, coord.TryBeginAutoSkip(true, true, "Err_ConnectionTimeout", avaz));
+
+        var pick = coord.SelectNextCandidate(avaz, isPlayingFavoritesQueue: true, preferredQueue: [avaz], catalogFallback: catalog);
+        Assert.Equal("cat-1", pick.TargetStation?.StationUuid);
+        Assert.True(pick.UsedCatalogFallback);
+        coord.EndSkipAttempt();
+
+        Assert.Equal(AutoSkipDecision.Proceed, coord.TryBeginAutoSkip(true, true, "Err_StreamUnavailable", cat1));
+        coord.EndSkipAttempt();
+        Assert.Equal(AutoSkipDecision.LimitReached, coord.TryBeginAutoSkip(true, true, "Err_StreamUnavailable", cat2));
+    }
+
+    [Fact]
+    public void Version471_LinuxPackagingAndCrossRepoAlignmentAreComplete()
+    {
+        var root = FindRepoRoot();
+        Assert.Equal("4.7.1", LicenseContentProvider.AppVersion);
+
+        // Verify precise packaging scripts & distro recipes exist
+        Assert.True(File.Exists(Path.Combine(root, "Installer", "build-deb.sh")));
+        Assert.True(File.Exists(Path.Combine(root, "Installer", "build-rpm.sh")));
+        Assert.True(File.Exists(Path.Combine(root, "AppImage", "build-appimage.sh")));
+        Assert.True(File.Exists(Path.Combine(root, "Portable", "build-portable.sh")));
+        Assert.True(File.Exists(Path.Combine(root, "Installer", "PKGBUILD")));
+        Assert.True(File.Exists(Path.Combine(root, "Installer", "org.daresoftware.DareWorldRadioLinux.yml")));
+        Assert.True(File.Exists(Path.Combine(root, "AGENTS.md")));
+
+        // Verify RPM asset classification and trusted URL validation
+        Assert.Equal(
+            ReleaseAssetKind.LinuxRpm,
+            GitHubDownloadStatsService.ClassifyAsset("Dare-World-Radio-Linux-4.7.1-1.x86_64.rpm", "Linux"));
+        Assert.True(UpdateService.IsTrustedOfficialDownloadUrl(
+            "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.7.1/Dare-World-Radio-Linux-4.7.1-1.x86_64.rpm"));
+
+        // Verify all 27 locales include the new 4.7.1 navigation & auto-skip keys
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"dwr_test_471_loc_{Guid.NewGuid():N}");
+        try
+        {
+            var paths = new AppPaths(tmpDir);
+            var log = new LogService(paths);
+            var loc = new LocalizationService(paths, log, Path.Combine(root, "Localization"));
+            foreach (var lang in LocalizationService.SupportedLanguages)
+            {
+                loc.SetLanguage(lang.Code);
+                Assert.True(loc.HasKey("Msg_SingleFavoriteSwitchedToCatalog"), $"Missing key in {lang.Code}");
+                Assert.True(loc.HasKey("Msg_AutoSkippingBrokenStation"), $"Missing key in {lang.Code}");
+                Assert.True(loc.HasKey("Msg_AutoSkipStoppedLimit"), $"Missing key in {lang.Code}");
+                Assert.True(loc.HasKey("Msg_AutoSkipNoWorkingStation"), $"Missing key in {lang.Code}");
+            }
         }
         finally
         {

@@ -45,6 +45,10 @@ public sealed class MainWindow
     private readonly Gtk.Label _volumePercentLabel;
 
     private List<RadioStation> _displayedStations = [];
+    private List<RadioStation> _activePlaybackQueue = [];
+    private bool _isPlayingFavoritesQueue;
+    private string _currentSectionKey = "Home";
+    private readonly AutoSkipCoordinator _autoSkipCoordinator = new();
     private RadioStation? _selectedStation;
     private bool _updatingVolumeSlider;
     private Process? _sleepInhibitorProcess;
@@ -455,6 +459,7 @@ public sealed class MainWindow
 
     private async Task NavigateToSectionAsync(string sectionKey)
     {
+        _currentSectionKey = sectionKey;
         var loc = _services.Localization;
         var onlyWorking = _services.Settings.Current.OnlyWorkingStations;
         ClearFacetBar();
@@ -884,8 +889,32 @@ public sealed class MainWindow
             await PlayStationAsync(_selectedStation);
     }
 
-    private async Task PlayStationAsync(RadioStation station)
+    private Task PlayStationAsync(RadioStation station) =>
+        PlayStationAsync(station, preserveQueue: false, resetAutoSkip: true);
+
+    private async Task PlayStationAsync(RadioStation station, bool preserveQueue, bool resetAutoSkip = true)
     {
+        if (resetAutoSkip)
+            _autoSkipCoordinator.Reset();
+
+        if (!preserveQueue)
+        {
+            if (string.Equals(_currentSectionKey, "Favorites", StringComparison.OrdinalIgnoreCase))
+            {
+                var allFavs = PlaybackQueueNavigator.DeduplicateByUuid(
+                    await _services.Database.GetFavoritesAsync(null, _services.Settings.Current.FavoriteSortMode));
+                _activePlaybackQueue = allFavs.Count > 0 ? allFavs : [station];
+                _isPlayingFavoritesQueue = true;
+            }
+            else
+            {
+                _activePlaybackQueue = _displayedStations.Count > 0
+                    ? PlaybackQueueNavigator.DeduplicateByUuid(_displayedStations)
+                    : [station];
+                _isPlayingFavoritesQueue = false;
+            }
+        }
+
         _services.Accessibility.AnnouncePlayback($"Connecting to {station.Name}...");
         await _services.Player.PlayStationAsync(station);
         if (_services.Settings.Current.SaveListeningHistory)
@@ -902,22 +931,179 @@ public sealed class MainWindow
 
     private async Task StopPlaybackAsync()
     {
+        _autoSkipCoordinator.Reset();
         await _services.Player.StopAsync();
         _services.Accessibility.AnnouncePlayback(_services.Localization["Status_Stopped"]);
     }
 
+    private async Task<List<RadioStation>> LoadCatalogFallbackPoolAsync(RadioStation? referenceStation)
+    {
+        var onlyWorking = _services.Settings.Current.OnlyWorkingStations;
+        var pool = new List<RadioStation>();
+
+        if (!string.IsNullOrWhiteSpace(referenceStation?.Country))
+        {
+            var sameCountry = await _services.Database.QueryStationsAsync(new StationQuery
+            {
+                Country = referenceStation.Country,
+                OnlyWorking = onlyWorking,
+                Page = 1,
+                PageSize = 50
+            });
+            pool.AddRange(sameCountry.Items);
+        }
+
+        var working = await _services.Database.QueryStationsAsync(new StationQuery
+        {
+            OnlyWorking = onlyWorking,
+            Page = 1,
+            PageSize = 100
+        });
+        pool.AddRange(working.Items);
+
+        if (PlaybackQueueNavigator.DeduplicateByUuid(pool).Count <= 1 && onlyWorking)
+        {
+            var all = await _services.Database.QueryStationsAsync(new StationQuery
+            {
+                OnlyWorking = false,
+                Page = 1,
+                PageSize = 100
+            });
+            pool.AddRange(all.Items);
+        }
+
+        return PlaybackQueueNavigator.DeduplicateByUuid(pool);
+    }
+
     private async Task PlayAdjacentStationAsync(int delta)
     {
-        if (_displayedStations.Count == 0) return;
-        var currIdx = _selectedStation is null ? 0 : _displayedStations.FindIndex(s => s.StationUuid == _selectedStation.StationUuid);
-        if (currIdx < 0) currIdx = 0;
-        var nextIdx = (currIdx + delta + _displayedStations.Count) % _displayedStations.Count;
-        _selectedStation = _displayedStations[nextIdx];
-        await PlayStationAsync(_selectedStation);
+        _autoSkipCoordinator.Reset();
+        var isInFavoritesSection = string.Equals(_currentSectionKey, "Favorites", StringComparison.OrdinalIgnoreCase);
+        var allFavs = (_isPlayingFavoritesQueue || isInFavoritesSection)
+            ? await _services.Database.GetFavoritesAsync(null, _services.Settings.Current.FavoriteSortMode)
+            : (IReadOnlyList<RadioStation>)[];
+
+        var needsCatalog = (allFavs.Count == 1 && (_isPlayingFavoritesQueue || isInFavoritesSection)) ||
+                           (allFavs.Count <= 1 &&
+                            PlaybackQueueNavigator.DeduplicateByUuid(_activePlaybackQueue).Count <= 1 &&
+                            PlaybackQueueNavigator.DeduplicateByUuid(_displayedStations).Count <= 1);
+
+        var catalogFallback = needsCatalog
+            ? await LoadCatalogFallbackPoolAsync(_services.Player.CurrentStation ?? _selectedStation)
+            : (IReadOnlyList<RadioStation>)[];
+
+        var nav = PlaybackQueueNavigator.ResolveAdjacentStation(
+            step: delta,
+            currentStation: _services.Player.CurrentStation,
+            selectedStation: _selectedStation,
+            isPlayingFavoritesQueue: _isPlayingFavoritesQueue,
+            isInFavoritesSection: isInFavoritesSection,
+            allFavorites: allFavs,
+            activePlaybackQueue: _activePlaybackQueue,
+            sectionList: _displayedStations,
+            catalogFallback: catalogFallback);
+
+        if (nav.TargetStation is null)
+        {
+            _services.Accessibility.Announce(_services.Localization["Msg_NoStationsInDatabase"], assertive: true);
+            return;
+        }
+
+        _activePlaybackQueue = nav.UpdatedQueue.ToList();
+        _isPlayingFavoritesQueue = nav.IsFavoritesQueue;
+        _selectedStation = nav.TargetStation;
+
+        if (nav.SwitchedFromSingleFavoriteToCatalog)
+        {
+            var notice = _services.Localization.Format("Msg_SingleFavoriteSwitchedToCatalog", nav.TargetStation.Name);
+            _liveStatusLabel.SetText(notice);
+            _services.Accessibility.AnnouncePlayback(notice);
+        }
+
+        await PlayStationAsync(nav.TargetStation, preserveQueue: true, resetAutoSkip: false);
+    }
+
+    private async Task TryAutoSkipBrokenStationAsync(RadioStation? failedStation, string? errorMessageKey)
+    {
+        var decision = _autoSkipCoordinator.TryBeginAutoSkip(
+            autoSkipEnabled: _services.Settings.Current.AutoSkipBrokenStation,
+            isNetworkAvailable: RadioPlayerService.IsNetworkCurrentlyAvailable(),
+            errorMessageKey: errorMessageKey,
+            failedStation: failedStation);
+
+        if (decision == AutoSkipDecision.LimitReached)
+        {
+            var limitMsg = _services.Localization.Format("Msg_AutoSkipStoppedLimit", _autoSkipCoordinator.MaxConsecutiveSkips);
+            GtkBuilders.RunOnMainThread(() =>
+            {
+                _liveStatusLabel.SetText(limitMsg);
+                _services.Accessibility.Announce(limitMsg, assertive: true);
+            });
+            return;
+        }
+
+        if (decision != AutoSkipDecision.Proceed)
+            return;
+
+        var skipGen = _autoSkipCoordinator.Generation;
+        try
+        {
+            await Task.Delay(350);
+            if (!_autoSkipCoordinator.IsCurrentGeneration(skipGen)) return;
+
+            var preferredQueue = _isPlayingFavoritesQueue
+                ? (IReadOnlyList<RadioStation>)await _services.Database.GetFavoritesAsync(null, _services.Settings.Current.FavoriteSortMode)
+                : _activePlaybackQueue;
+
+            var catalogFallback = await LoadCatalogFallbackPoolAsync(failedStation);
+            if (!_autoSkipCoordinator.IsCurrentGeneration(skipGen)) return;
+
+            var pick = _autoSkipCoordinator.SelectNextCandidate(
+                failedStation: failedStation,
+                isPlayingFavoritesQueue: _isPlayingFavoritesQueue,
+                preferredQueue: preferredQueue,
+                catalogFallback: catalogFallback);
+
+            if (pick.TargetStation is null)
+            {
+                var noStationMsg = _services.Localization["Msg_AutoSkipNoWorkingStation"];
+                GtkBuilders.RunOnMainThread(() =>
+                {
+                    _liveStatusLabel.SetText(noStationMsg);
+                    _services.Accessibility.Announce(noStationMsg, assertive: true);
+                });
+                return;
+            }
+
+            _activePlaybackQueue = pick.UpdatedQueue.ToList();
+            _isPlayingFavoritesQueue = pick.IsFavoritesQueue;
+            _selectedStation = pick.TargetStation;
+
+            var failedName = failedStation?.Name ?? _services.Localization["Player_NoStation"];
+            var skipMsg = _services.Localization.Format("Msg_AutoSkippingBrokenStation", failedName, pick.TargetStation.Name);
+            _services.Log.Info($"Linux auto-skipping broken station '{failedName}' -> '{pick.TargetStation.Name}' (attempt {_autoSkipCoordinator.ConsecutiveSkipCount}/{_autoSkipCoordinator.MaxConsecutiveSkips}, catalogFallback={pick.UsedCatalogFallback}).");
+
+            GtkBuilders.RunOnMainThread(() =>
+            {
+                _liveStatusLabel.SetText(skipMsg);
+                _services.Accessibility.AnnouncePlayback(skipMsg);
+            });
+
+            await PlayStationAsync(pick.TargetStation, preserveQueue: true, resetAutoSkip: false);
+        }
+        catch (Exception ex)
+        {
+            _services.Log.Warn("Linux auto-skip broken station failed.", ex);
+        }
+        finally
+        {
+            _autoSkipCoordinator.EndSkipAttempt();
+        }
     }
 
     private async Task PlayRandomStationAsync()
     {
+        _autoSkipCoordinator.Reset();
         var random = await _services.Database.GetRandomStationAsync(new StationQuery
         {
             OnlyWorking = _services.Settings.Current.OnlyWorkingStations
@@ -925,7 +1111,8 @@ public sealed class MainWindow
         if (random is not null)
         {
             _selectedStation = random;
-            await PlayStationAsync(random);
+            _isPlayingFavoritesQueue = false;
+            await PlayStationAsync(random, preserveQueue: false, resetAutoSkip: false);
         }
     }
 
@@ -1224,9 +1411,25 @@ public sealed class MainWindow
                     : _services.Localization["Btn_Play"]);
                 _services.MediaControls.UpdatePlaybackState(args.Status, args.Station);
                 if (args.Status == PlaybackStatus.Playing)
+                {
+                    _autoSkipCoordinator.Reset();
                     _services.Accessibility.AnnouncePlayback($"Playing {stName}");
+                }
                 else if (args.Status == PlaybackStatus.Error)
-                    _services.Accessibility.Announce($"Stream error: {args.Detail}", assertive: true);
+                {
+                    var errText = !string.IsNullOrWhiteSpace(args.MessageKey) && _services.Localization.HasKey(args.MessageKey)
+                        ? _services.Localization[args.MessageKey]
+                        : (args.Detail ?? _services.Localization["Err_StreamUnavailable"]);
+                    _liveStatusLabel.SetText(errText);
+                    _services.Accessibility.Announce($"Stream error: {errText}", assertive: true);
+
+                    if (_services.Settings.Current.AutoSkipBrokenStation &&
+                        PlaybackQueueNavigator.IsAutoSkipEligibleError(args.MessageKey))
+                    {
+                        var failedStation = args.Station ?? _services.Player.CurrentStation;
+                        _ = TryAutoSkipBrokenStationAsync(failedStation, args.MessageKey);
+                    }
+                }
             });
         };
 

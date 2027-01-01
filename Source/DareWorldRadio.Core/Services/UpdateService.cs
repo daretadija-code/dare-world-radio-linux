@@ -26,6 +26,7 @@ public enum UpdateKind
 public enum UpdateDeliveryMode
 {
     DebianPackage,
+    RpmPackage,
     AppImage,
     PortableTarGz
 }
@@ -193,6 +194,12 @@ public sealed class UpdateService : IDisposable
     {
         if (_paths.IsAppImageMode) return UpdateDeliveryMode.AppImage;
         if (_paths.IsPortableMode) return UpdateDeliveryMode.PortableTarGz;
+        if (OperatingSystem.IsLinux() &&
+            !File.Exists("/usr/bin/dpkg") &&
+            (File.Exists("/usr/bin/rpm") || File.Exists("/bin/rpm")))
+        {
+            return UpdateDeliveryMode.RpmPackage;
+        }
         return UpdateDeliveryMode.DebianPackage;
     }
 
@@ -293,6 +300,7 @@ public sealed class UpdateService : IDisposable
 
             string key = mode switch
             {
+                UpdateDeliveryMode.RpmPackage => "rpm",
                 UpdateDeliveryMode.AppImage => "appimage",
                 UpdateDeliveryMode.PortableTarGz => "portable",
                 _ => "deb"
@@ -361,10 +369,12 @@ public sealed class UpdateService : IDisposable
 
             var match = mode switch
             {
+                UpdateDeliveryMode.RpmPackage => Pick(n => n.EndsWith(".rpm", StringComparison.OrdinalIgnoreCase)),
                 UpdateDeliveryMode.AppImage => Pick(n => n.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)),
                 UpdateDeliveryMode.PortableTarGz => Pick(n => n.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)),
                 _ => Pick(n => n.EndsWith(".deb", StringComparison.OrdinalIgnoreCase))
             } ?? Pick(n => n.EndsWith(".deb", StringComparison.OrdinalIgnoreCase)
+                        || n.EndsWith(".rpm", StringComparison.OrdinalIgnoreCase)
                         || n.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)
                         || n.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
 

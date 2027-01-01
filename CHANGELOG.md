@@ -1,5 +1,10 @@
 # Changelog — Dare World Radio Linux
 
+## [4.7.1] - 2026-12-31 (Windows, Android & Linux — Favorites Navigation, Auto-Skip & Precise Linux Packages)
+- **Fixed Next / Previous Navigation in Favorites (including single-favorite queues)**: Added unified Favorites queue tracking (`PlaybackQueueNavigator`) in `DareWorldRadio.Core` and `MainWindow`. When only one favorite station is added (e.g. AVAZ Radio), **Next** / **Previous** seamlessly transitions to a different working station from the catalog with clear Orca / AT-SPI2 announcements instead of replaying the same station.
+- **Implemented Reliable Auto-Skip for Broken Radio Streams (`AutoSkipBrokenStation`)**: Wired `AutoSkipCoordinator` into `MainWindow` and enhanced `RadioPlayerService` with unexpected LibVLC `Stopped` detection, per-session drop guards, offline checks, fast-fail for initially dead servers, loop protection (max 10 consecutive skips), and automatic catalog fallback with Orca announcements.
+- **Added Precise Linux Packages & Repository Alignment**: Upgraded `.deb` (precise Debian/Ubuntu dependencies, `md5sums`, DEP-5 copyright), added native `.rpm` (`Installer/build-rpm.sh` for Fedora/RHEL/openSUSE), upgraded `.AppImage` (embedded AppStream metadata) and Portable `.tar.gz` (`install-desktop-entry.sh`, `README-PORTABLE.txt`), added Arch `PKGBUILD`, Flatpak manifest, `UpdateDeliveryMode.RpmPackage`, `LinuxRpm` stats tracking, `AGENTS.md`, dynamic CI versioning, and synchronized `version-history.json` and all 27 localizations with Windows and Android 4.7.1.
+
 ## [4.7.0] - 2026-12-29 (Final Planned 2026 Release - Windows, Android & Linux)
 - **What's New - Per-Section Copy Buttons**: Settings Tab 13 and the full What's New dialog now display every published version with structured sections (*What's New*, *What's Fixed*, *What's Changed*, *What's Removed*) and a dedicated **Copy** (*Kopiraj*) button next to each section.
 - **Full Orca / AT-SPI2 Accessibility**: Every per-section Copy button exposes a clear version-qualified accessible name and triggers spoken confirmation upon copying.

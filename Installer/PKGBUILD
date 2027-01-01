@@ -1,0 +1,51 @@
+# Maintainer: Darko Tadic <dare.tadija@gmail.com>
+pkgname=dare-world-radio-linux
+pkgver=4.7.1
+pkgrel=1
+pkgdesc="Accessible worldwide internet radio player for Linux (85,002 offline stations, 27 languages, GTK 4 / Orca AT-SPI2)"
+arch=('x86_64')
+url="https://github.com/daretadija-code/dare-world-radio-linux"
+license=('GPL-3.0-only')
+depends=('gtk4' 'vlc' 'at-spi2-core' 'xdg-utils' 'icu' 'openssl' 'zlib')
+optdepends=(
+  'orca: Screen reader accessibility support'
+  'libnotify: Desktop notifications'
+  'pipewire-pulse: Modern Linux audio server'
+  'pulseaudio: PulseAudio audio server'
+)
+makedepends=('dotnet-sdk>=10.0')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  dotnet publish Source/DareWorldRadio.Linux/DareWorldRadio.Linux.csproj \
+    -c Release \
+    -r linux-x64 \
+    --self-contained true \
+    -p:PublishSingleFile=false \
+    -p:DebugType=None \
+    -o Release/publish-linux-x64
+}
+
+package() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  install -dm755 "${pkgdir}/usr/lib/${pkgname}"
+  cp -a Release/publish-linux-x64/. "${pkgdir}/usr/lib/${pkgname}/"
+  chmod 0755 "${pkgdir}/usr/lib/${pkgname}/${pkgname}"
+
+  install -dm755 "${pkgdir}/usr/bin"
+  cat > "${pkgdir}/usr/bin/${pkgname}" << 'EOF'
+#!/usr/bin/env bash
+set -e
+exec /usr/lib/dare-world-radio-linux/dare-world-radio-linux "$@"
+EOF
+  chmod 0755 "${pkgdir}/usr/bin/${pkgname}"
+
+  install -Dm644 Installer/dare-world-radio-linux.desktop "${pkgdir}/usr/share/applications/dare-world-radio-linux.desktop"
+  install -Dm644 Installer/org.daresoftware.DareWorldRadioLinux.metainfo.xml "${pkgdir}/usr/share/metainfo/org.daresoftware.DareWorldRadioLinux.metainfo.xml"
+  install -Dm644 Icons/dare-world-radio-linux.png "${pkgdir}/usr/share/icons/hicolor/256x256/apps/dare-world-radio-linux.png"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 COPYRIGHT "${pkgdir}/usr/share/doc/${pkgname}/COPYRIGHT"
+  install -Dm644 NOTICE "${pkgdir}/usr/share/doc/${pkgname}/NOTICE"
+}

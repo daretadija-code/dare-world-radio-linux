@@ -20,6 +20,7 @@ public enum ReleaseAssetKind
     UpdateZip,
     AndroidApk,
     LinuxDeb,
+    LinuxRpm,
     LinuxAppImage,
     LinuxPortableTarGz,
     Auxiliary
@@ -40,6 +41,7 @@ public sealed class ReleaseAssetDownloadInfo
         ReleaseAssetKind.UpdateZip => "Windows Update ZIP",
         ReleaseAssetKind.AndroidApk => "Android APK",
         ReleaseAssetKind.LinuxDeb => "Linux DEB (amd64)",
+        ReleaseAssetKind.LinuxRpm => "Linux RPM (x86_64)",
         ReleaseAssetKind.LinuxAppImage => "Linux AppImage (x86_64)",
         ReleaseAssetKind.LinuxPortableTarGz => "Linux Portable tar.gz",
         _ => "Auxiliary"
@@ -58,6 +60,7 @@ public sealed class ReleaseDownloadInfo
     public long UpdateZipDownloads { get; set; }
     public long ApkDownloads { get; set; }
     public long LinuxDebDownloads { get; set; }
+    public long LinuxRpmDownloads { get; set; }
     public long LinuxAppImageDownloads { get; set; }
     public long LinuxPortableDownloads { get; set; }
     public long TotalPackageDownloads { get; set; }
@@ -111,6 +114,7 @@ public sealed class DownloadStatisticsSnapshot
     // Linux — strictly separate
     public long TotalLinuxDownloads { get; set; }
     public long LinuxDebDownloads { get; set; }
+    public long LinuxRpmDownloads { get; set; }
     public long LinuxAppImageDownloads { get; set; }
     public long LinuxPortableDownloads { get; set; }
     public long LinuxUpdateReleasesDownloads { get; set; }
@@ -214,6 +218,7 @@ public sealed class GitHubDownloadStatsService : IDisposable
         if (platform.Equals("Linux", StringComparison.OrdinalIgnoreCase))
         {
             if (lower.EndsWith(".deb")) return ReleaseAssetKind.LinuxDeb;
+            if (lower.EndsWith(".rpm")) return ReleaseAssetKind.LinuxRpm;
             if (lower.EndsWith(".appimage")) return ReleaseAssetKind.LinuxAppImage;
             if (lower.EndsWith(".tar.gz") || lower.EndsWith(".tgz")) return ReleaseAssetKind.LinuxPortableTarGz;
             return ReleaseAssetKind.Auxiliary;
@@ -316,6 +321,7 @@ public sealed class GitHubDownloadStatsService : IDisposable
             WindowsReleases = winSorted,
             AndroidReleases = andSorted,
             LinuxDebDownloads = linSorted.Sum(r => r.LinuxDebDownloads),
+            LinuxRpmDownloads = linSorted.Sum(r => r.LinuxRpmDownloads),
             LinuxAppImageDownloads = linSorted.Sum(r => r.LinuxAppImageDownloads),
             LinuxPortableDownloads = linSorted.Sum(r => r.LinuxPortableDownloads),
             TotalLinuxDownloads = linSorted.Sum(r => r.TotalPackageDownloads),
@@ -447,6 +453,7 @@ public sealed class GitHubDownloadStatsService : IDisposable
                             case ReleaseAssetKind.UpdateZip: info.UpdateZipDownloads += count; break;
                             case ReleaseAssetKind.AndroidApk: info.ApkDownloads += count; break;
                             case ReleaseAssetKind.LinuxDeb: info.LinuxDebDownloads += count; break;
+                            case ReleaseAssetKind.LinuxRpm: info.LinuxRpmDownloads += count; break;
                             case ReleaseAssetKind.LinuxAppImage: info.LinuxAppImageDownloads += count; break;
                             case ReleaseAssetKind.LinuxPortableTarGz: info.LinuxPortableDownloads += count; break;
                         }
