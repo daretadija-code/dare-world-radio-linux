@@ -24,12 +24,23 @@ jobs:
       - name: Checkout Linux repository
         uses: actions/checkout@v4
 
+      - name: Read Version Metadata from version.json
+        id: meta
+        run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('version.json'))['version'])")
+          RELEASE_DATE=$(python3 -c "import json; print(json.load(open('version.json'))['releaseDate'])")
+          TAG=$(python3 -c "import json; print(json.load(open('version.json'))['releaseTag'])")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "release_date=${RELEASE_DATE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Detected version=${VERSION}, tag=${TAG}, release_date=${RELEASE_DATE}"
+
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
-      - name: Install Linux runtime, packaging, and AT-SPI2 test dependencies
+      - name: Install Linux runtime, packaging (DEB/RPM/AppImage), and AT-SPI2 test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -43,6 +54,7 @@ jobs:
             desktop-file-utils \
             appstream \
             libfuse2t64 \
+            rpm \
             wget
 
       - name: Restore & Build Solution
@@ -50,7 +62,7 @@ jobs:
           dotnet restore Source/DareWorldRadio.Linux.sln
           dotnet build Source/DareWorldRadio.Linux.sln -c Release --no-restore
 
-      - name: Run xUnit Test Suite (Catalog, 30 Tabs, 27 Languages, Orca Shortcuts, Stats, Security)
+      - name: Run xUnit Test Suite (Catalog, Favorites, Auto-Skip, 30 Tabs, 27 Languages, Orca Shortcuts, Stats, Security)
         run: |
           dotnet test Source/DareWorldRadio.Linux.Tests/DareWorldRadio.Linux.Tests.csproj -c Release --no-build --verbosity normal
 
@@ -84,66 +96,89 @@ jobs:
           desktop-file-validate Installer/dare-world-radio-linux.desktop
           appstreamcli validate --no-net Installer/org.daresoftware.DareWorldRadioLinux.metainfo.xml || true
 
-      - name: Build & Install-Test 64-bit DEB Package
+      - name: Build & Install-Test 64-bit DEB Package (Debian / Ubuntu / Mint)
         run: |
+          VERSION="${{ steps.meta.outputs.version }}"
           chmod +x Installer/build-deb.sh
-          ./Installer/build-deb.sh 4.7.0 Release/publish-linux-x64 Release
-          sudo apt-get install -y ./Release/Dare-World-Radio-Linux-4.7.0-amd64.deb
+          ./Installer/build-deb.sh "${VERSION}" Release/publish-linux-x64 Release
+          dpkg-deb --info "./Release/Dare-World-Radio-Linux-${VERSION}-amd64.deb"
+          sudo apt-get install -y "./Release/Dare-World-Radio-Linux-${VERSION}-amd64.deb"
           dare-world-radio-linux --version
           dare-world-radio-linux --self-check
           sudo apt-get remove -y dare-world-radio-linux
 
+      - name: Build & Verify 64-bit RPM Package (Fedora / RHEL / openSUSE)
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          chmod +x Installer/build-rpm.sh
+          ./Installer/build-rpm.sh "${VERSION}" Release/publish-linux-x64 Release
+          rpm -qip "./Release/Dare-World-Radio-Linux-${VERSION}-1.x86_64.rpm"
+
       - name: Build Portable Linux x64 Archive (.tar.gz)
         run: |
+          VERSION="${{ steps.meta.outputs.version }}"
           chmod +x Portable/build-portable.sh
-          ./Portable/build-portable.sh 4.7.0 Release/publish-linux-x64 Release
+          ./Portable/build-portable.sh "${VERSION}" Release/publish-linux-x64 Release
 
-      - name: Build AppImage (.AppImage)
+      - name: Build Universal AppImage (.AppImage)
         run: |
+          VERSION="${{ steps.meta.outputs.version }}"
           wget -q -O /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           chmod +x /tmp/appimagetool
           sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
           chmod +x AppImage/build-appimage.sh
-          ./AppImage/build-appimage.sh 4.7.0 Release/publish-linux-x64 Release
+          ./AppImage/build-appimage.sh "${VERSION}" Release/publish-linux-x64 Release
 
       - name: Generate SHA256SUMS.txt and update-manifest.json
         run: |
           cd Release
-          DEB="Dare-World-Radio-Linux-4.7.0-amd64.deb"
-          APPIMG="Dare-World-Radio-Linux-4.7.0-x86_64.AppImage"
-          PORT="Dare-World-Radio-Linux-4.7.0-Portable-linux-x64.tar.gz"
-          sha256sum "$DEB" "$APPIMG" "$PORT" > SHA256SUMS.txt
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          RELEASE_DATE="${{ steps.meta.outputs.release_date }}"
+          DEB="Dare-World-Radio-Linux-${VERSION}-amd64.deb"
+          RPM="Dare-World-Radio-Linux-${VERSION}-1.x86_64.rpm"
+          APPIMG="Dare-World-Radio-Linux-${VERSION}-x86_64.AppImage"
+          PORT="Dare-World-Radio-Linux-${VERSION}-Portable-linux-x64.tar.gz"
+          sha256sum "$DEB" "$RPM" "$APPIMG" "$PORT" > SHA256SUMS.txt
           DEB_SHA=$(sha256sum "$DEB" | awk '{print $1}')
+          RPM_SHA=$(sha256sum "$RPM" | awk '{print $1}')
           APPIMG_SHA=$(sha256sum "$APPIMG" | awk '{print $1}')
           PORT_SHA=$(sha256sum "$PORT" | awk '{print $1}')
           DEB_SZ=$(stat -c%s "$DEB")
+          RPM_SZ=$(stat -c%s "$RPM")
           APPIMG_SZ=$(stat -c%s "$APPIMG")
           PORT_SZ=$(stat -c%s "$PORT")
           cat > update-manifest.json << EOF
           {
-            "version": "4.7.0",
-            "tag": "v4.7.0",
-            "name": "Dare World Radio Linux 4.7.0",
-            "releaseDate": "2026-12-29",
+            "version": "${VERSION}",
+            "tag": "${TAG}",
+            "name": "Dare World Radio Linux ${VERSION}",
+            "releaseDate": "${RELEASE_DATE}",
             "platform": "linux-x64",
-            "releaseUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/tag/v4.7.0",
-            "notes": "Dare World Radio Linux 4.7.0 - Full three-platform synchronization (Windows, Android, Linux) across Download Statistics, What's New, and Updates tabs with Orca/AT-SPI2 accessibility.",
+            "releaseUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/tag/${TAG}",
+            "notes": "Dare World Radio Linux ${VERSION} - Complete fix for Favorites Next/Previous navigation (including single-favorite catalog fallback), reliable broken-stream auto-skip, native DEB/RPM/AppImage/Portable packages, and full three-platform sync with Windows and Android ${VERSION}.",
             "packages": {
               "deb": {
                 "fileName": "${DEB}",
-                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.7.0/${DEB}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/${TAG}/${DEB}",
                 "sha256": "${DEB_SHA}",
                 "sizeBytes": ${DEB_SZ}
               },
+              "rpm": {
+                "fileName": "${RPM}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/${TAG}/${RPM}",
+                "sha256": "${RPM_SHA}",
+                "sizeBytes": ${RPM_SZ}
+              },
               "appimage": {
                 "fileName": "${APPIMG}",
-                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.7.0/${APPIMG}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/${TAG}/${APPIMG}",
                 "sha256": "${APPIMG_SHA}",
                 "sizeBytes": ${APPIMG_SZ}
               },
               "portable": {
                 "fileName": "${PORT}",
-                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/v4.7.0/${PORT}",
+                "downloadUrl": "https://github.com/daretadija-code/dare-world-radio-linux/releases/download/${TAG}/${PORT}",
                 "sha256": "${PORT_SHA}",
                 "sizeBytes": ${PORT_SZ}
               }
@@ -155,11 +190,12 @@ jobs:
       - name: Upload Verified Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: dare-world-radio-linux-4.7.0-packages
+          name: dare-world-radio-linux-${{ steps.meta.outputs.version }}-packages
           path: |
-            Release/Dare-World-Radio-Linux-4.7.0-amd64.deb
-            Release/Dare-World-Radio-Linux-4.7.0-x86_64.AppImage
-            Release/Dare-World-Radio-Linux-4.7.0-Portable-linux-x64.tar.gz
+            Release/Dare-World-Radio-Linux-${{ steps.meta.outputs.version }}-amd64.deb
+            Release/Dare-World-Radio-Linux-${{ steps.meta.outputs.version }}-1.x86_64.rpm
+            Release/Dare-World-Radio-Linux-${{ steps.meta.outputs.version }}-x86_64.AppImage
+            Release/Dare-World-Radio-Linux-${{ steps.meta.outputs.version }}-Portable-linux-x64.tar.gz
             Release/SHA256SUMS.txt
             Release/update-manifest.json
 
@@ -168,19 +204,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v4.7.0"
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          NOTES_FILE="Documentation/RELEASE_NOTES_${VERSION}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            NOTES_FILE="CHANGELOG.md"
+          fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
-              --title "Dare World Radio Linux 4.7.0" \
-              --notes-file Documentation/RELEASE_NOTES_4.7.0.md
+              --title "Dare World Radio Linux ${VERSION}" \
+              --notes-file "$NOTES_FILE"
           else
             gh release edit "$TAG" \
-              --title "Dare World Radio Linux 4.7.0" \
-              --notes-file Documentation/RELEASE_NOTES_4.7.0.md
+              --title "Dare World Radio Linux ${VERSION}" \
+              --notes-file "$NOTES_FILE"
           fi
           gh release upload "$TAG" --clobber \
-            Release/Dare-World-Radio-Linux-4.7.0-amd64.deb \
-            Release/Dare-World-Radio-Linux-4.7.0-x86_64.AppImage \
-            Release/Dare-World-Radio-Linux-4.7.0-Portable-linux-x64.tar.gz \
+            "Release/Dare-World-Radio-Linux-${VERSION}-amd64.deb" \
+            "Release/Dare-World-Radio-Linux-${VERSION}-1.x86_64.rpm" \
+            "Release/Dare-World-Radio-Linux-${VERSION}-x86_64.AppImage" \
+            "Release/Dare-World-Radio-Linux-${VERSION}-Portable-linux-x64.tar.gz" \
             Release/SHA256SUMS.txt \
             Release/update-manifest.json
