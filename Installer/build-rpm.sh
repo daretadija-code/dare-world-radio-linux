@@ -6,8 +6,11 @@ DEFAULT_VERSION="$(python3 -c "import json; print(json.load(open('${ROOT_DIR}/ve
 VERSION="${1:-${DEFAULT_VERSION}}"
 RELEASE_NUM="1"
 ARCH="x86_64"
-PUBLISH_DIR="${2:-${ROOT_DIR}/Release/publish-linux-x64}"
-OUT_DIR="${3:-${ROOT_DIR}/Release}"
+PUBLISH_DIR_INPUT="${2:-${ROOT_DIR}/Release/publish-linux-x64}"
+OUT_DIR_INPUT="${3:-${ROOT_DIR}/Release}"
+PUBLISH_DIR="$(cd "${PUBLISH_DIR_INPUT}" && pwd)"
+mkdir -p "${OUT_DIR_INPUT}"
+OUT_DIR="$(cd "${OUT_DIR_INPUT}" && pwd)"
 RPM_TOP="${ROOT_DIR}/Release/rpmbuild"
 RPM_OUT="${OUT_DIR}/Dare-World-Radio-Linux-${VERSION}-${RELEASE_NUM}.${ARCH}.rpm"
 
